@@ -1179,3 +1179,111 @@ font-size: 14px;
   height: 1px;
   background: var(--hr_line_card)
 }
+
+.product-tile {
+  background-color: var(--card-bg-clr);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.product-tile:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.16);
+}
+
+.product-tile__image-wrap {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+}
+
+.product-tile__image-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.product-tile:hover .product-tile__image-wrap img {
+  transform: scale(1.05);
+}
+
+.product-tile__badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.product-tile__body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.product-tile__brand {
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--para-clr);
+  opacity: 0.6;
+}
+
+.product-tile__name {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--para-clr);
+  margin: 2px 0 8px;
+}
+
+.product-tile__footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+}
+
+.product-tile__price {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--para-clr);
+}
+
+.product-tile__cta {
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  background: linear-gradient(135deg, #4481eb, #04befe);
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.product-tile__cta:disabled {
+  background: #9a9a9a;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-tile,
+  .product-tile__image-wrap img {
+    transition: none;
+  }
+}
