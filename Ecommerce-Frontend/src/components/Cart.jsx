@@ -256,8 +256,7 @@
 
 
 
-
-
+import { Link } from "react-router-dom";
 import React, { useContext, useState, useEffect } from "react";
 import AppContext from "../Context/Context";
 import axios from "axios";
@@ -393,8 +392,11 @@ const Cart = () => {
       <div className="shopping-cart">
         <div className="title">Shopping Bag</div>
         {cartItems.length === 0 ? (
-          <div className="empty" style={{ textAlign: "left", padding: "2rem" }}>
+          <div className="empty-cart">
+            <i className="bi bi-cart-x"></i>
             <h4>Your cart is empty</h4>
+            <p>Looks like you haven't added anything yet.</p>
+            <Link to="/" className="empty-cart-cta">Continue shopping</Link>
           </div>
         ) : (
           <>
