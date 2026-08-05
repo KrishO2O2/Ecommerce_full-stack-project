@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
+import AppContext from "../Context/Context";
 import Home from "./Home"
 import axios from "axios";
 // import { json } from "react-router-dom";
@@ -9,6 +10,9 @@ const Navbar = ({ onSelectCategory, onSearch }) => {
     const storedTheme = localStorage.getItem("theme");
     return storedTheme ? storedTheme : "light-theme";
   };
+  const { cart } = useContext(AppContext);
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
   const [selectedCategory, setSelectedCategory] = useState("");
   const [theme, setTheme] = useState(getInitialTheme());
   const [input, setInput] = useState("");
@@ -172,14 +176,11 @@ const Navbar = ({ onSelectCategory, onSearch }) => {
                 )}
               </button>
               <div className="d-flex align-items-center cart">
-                <a href="/cart" className="nav-link text-dark">
-                  <i
-                    className="bi bi-cart me-2"
-                    style={{ display: "flex", alignItems: "center" }}
-                  >
-                    Cart
-                  </i>
-                </a>
+              <a href="/cart" className="nav-link text-dark cart-icon-wrap">
+                <i className="bi bi-cart" style={{ fontSize: "1.3rem" }}></i>
+                <span>Cart</span>
+                {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+              </a>
                 {/* <form className="d-flex" role="search" onSubmit={handleSearch} id="searchForm"> */}
                 <input
                   className="form-control me-2"
