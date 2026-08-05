@@ -175,4 +175,4 @@ API calls are configured to hit `http://localhost:8080/api` (see `src/axios.jsx`
 
 ## 📄 License
 
-No license file is currently included. If you plan to share or open-source this, consider adding one (MIT is a common choice for demo/learning projects like this).
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
