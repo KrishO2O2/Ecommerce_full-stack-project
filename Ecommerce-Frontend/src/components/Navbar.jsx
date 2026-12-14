@@ -1,11 +1,8 @@
-import React, { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import AppContext from "../Context/Context";
-import Home from "./Home"
 import axios from "axios";
-// import { json } from "react-router-dom";
-// import { BiSunFill, BiMoon } from "react-icons/bi";
 
-const Navbar = ({ onSelectCategory, onSearch }) => {
+const Navbar = ({ onSelectCategory }) => {
   const getInitialTheme = () => {
     const storedTheme = localStorage.getItem("theme");
     return storedTheme ? storedTheme : "light-theme";
@@ -13,26 +10,30 @@ const Navbar = ({ onSelectCategory, onSearch }) => {
   const { cart } = useContext(AppContext);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const [selectedCategory, setSelectedCategory] = useState("");
   const [theme, setTheme] = useState(getInitialTheme());
   const [input, setInput] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [noResults, setNoResults] = useState(false);
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [showSearchResults,setShowSearchResults] = useState(false)
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const [showSearchResults, setShowSearchResults] = useState(false);
 
-  const fetchData = async (value) => {
-    try {
-      const response = await axios.get("http://localhost:8080/api/products");
-      setSearchResults(response.data);
-      console.log(response.data);
-    } catch (error) {
-      console.error("Error fetching data:", error);
-    }
-  };
+  useEffect(() => {
+    let ignore = false;
+    const loadInitial = async () => {
+      try {
+        const response = await axios.get("http://localhost:8080/api/products");
+        if (!ignore) {
+          setSearchResults(response.data);
+          console.log(response.data);
+        }
+      } catch (error) {
+        console.error("Error fetching data:", error);
+      }
+    };
+    loadInitial();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const handleChange = async (value) => {
     setInput(value);
@@ -85,7 +86,6 @@ const Navbar = ({ onSelectCategory, onSearch }) => {
   // };
 
   const handleCategorySelect = (category) => {
-    setSelectedCategory(category);
     onSelectCategory(category);
   };
   const toggleTheme = () => {
@@ -189,8 +189,6 @@ const Navbar = ({ onSelectCategory, onSearch }) => {
                   aria-label="Search"
                   value={input}
                   onChange={(e) => handleChange(e.target.value)}
-                  onFocus={() => setSearchFocused(true)} // Set searchFocused to true when search bar is focused
-                  onBlur={() => setSearchFocused(false)} // Set searchFocused to false when search bar loses focus
                 />
                 {showSearchResults && (
                   <ul className="list-group">
