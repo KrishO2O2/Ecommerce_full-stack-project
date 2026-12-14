@@ -1,3 +1,41 @@
-node_modules/
+# macOS
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+
+# Java / Maven
 target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+replay_pid*
+.mvn/timing.properties
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node / Vite / Testing
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+coverage/
+playwright-report/
+test-results/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE / Editors
 .vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+*~
