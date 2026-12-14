@@ -18,6 +18,11 @@ const UpdateProduct = () => {
     stockQuantity: "",
   });
 
+  const converUrlToFile = async (blobData, fileName) => {
+    const file = new File([blobData], fileName, { type: blobData.type });
+    return file;
+  };
+
   useEffect(() => {
     const fetchProduct = async () => {
       try {
@@ -45,13 +50,6 @@ const UpdateProduct = () => {
   useEffect(() => {
     console.log("image Updated", image);
   }, [image]);
-
-
-
-  const converUrlToFile = async(blobData, fileName) => {
-    const file = new File([blobData], fileName, { type: blobData.type });
-    return file;
-  }
  
   const handleSubmit = async(e) => {
     e.preventDefault();
@@ -72,7 +70,7 @@ const UpdateProduct = () => {
           "Content-Type": "multipart/form-data",
         },
       })
-      .then((response) => {
+      .then((_response) => {
         console.log("Product updated successfully:", updatedProduct);
         alert("Product updated successfully!");
       })
