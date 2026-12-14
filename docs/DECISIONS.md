@@ -20,9 +20,9 @@ This document records non-obvious technical and architectural decisions made whi
 - **Alternatives Rejected:**
   - *Keep manual getters/setters and drop Lombok:* Requires maintaining boilerplate across upcoming DTOs and entities (or can be revisited if plain Java records/classes are preferred later).
 
-## ADR-003: Standardize Frontend Build on React 19.3.1 + Vite 8.4.2 + ESLint Flat Config
+## ADR-003: Standardize Frontend Build on React 19.3.1 + Vite 8.4.3 + ESLint Flat Config
 - **Phase:** Phase 1 (Hygiene + Upgrades)
-- **Decision:** Upgrade `react`/`react-dom` to `19.3.1`, `vite` to `8.4.2`, `@vitejs/plugin-react-swc` to `4.3.3`, `react-router-dom` conservatively to `7.x`, `react-bootstrap` to `3.0.0-beta.7` (or latest React-19-compatible release), and introduce an explicit `eslint.config.js` flat config.
+- **Decision:** Upgrade `react`/`react-dom` to `19.3.1`, `vite` to `8.4.3`, `@vitejs/plugin-react-swc` to `4.3.3`, `react-router-dom` conservatively to `7.18.7`, `react-bootstrap` to `3.0.0-beta.7`, and introduce an explicit `eslint.config.js` flat config (ESLint `9.39.5` + `eslint-plugin-react` `7.37.5` + `eslint-plugin-react-hooks` `7.1.1`).
 - **Why:** Keeps Bootstrap, Axios, React Router, and Context API intact without rewriting the UI while eliminating React 18 peer conflicts and restoring a working `npm run lint` check.
 - **Alternatives Rejected:**
   - *Migrate from `react-router-dom` to `react-router` v8:* Requires rewriting router imports across components immediately; conservative `7.x` keeps existing imports working cleanly.
