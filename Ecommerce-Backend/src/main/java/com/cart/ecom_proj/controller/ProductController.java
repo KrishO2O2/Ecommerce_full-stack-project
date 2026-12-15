@@ -5,6 +5,7 @@ import com.cart.ecom_proj.dto.ProductRequest;
 import com.cart.ecom_proj.dto.ProductResponse;
 import com.cart.ecom_proj.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
@@ -75,7 +76,7 @@ public class ProductController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Create a new product with an uploaded image")
+    @Operation(summary = "Create a new product with an uploaded image", security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<ProductResponse> createProduct(
             @Valid @RequestPart("product") ProductRequest product,
             @RequestPart("imageFile") MultipartFile imageFile) {
@@ -88,7 +89,7 @@ public class ProductController {
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Update an existing product and optionally replace its image")
+    @Operation(summary = "Update an existing product and optionally replace its image", security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<ProductResponse> updateProduct(
             @PathVariable Long id,
             @Valid @RequestPart("product") ProductRequest product,
@@ -97,7 +98,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a product and its stored image")
+    @Operation(summary = "Delete a product and its stored image", security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<Void> deleteProduct(@PathVariable Long id) {
         service.deleteProduct(id);
         return ResponseEntity.noContent().build();
