@@ -2,16 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import API from "../axios";
 import unplugged from "../assets/unplugged.png";
-
-const formatProblemMessage = (error, fallback) => {
-  const data = error?.response?.data;
-  if (data?.errors && typeof data.errors === "object") {
-    return Object.entries(data.errors)
-      .map(([field, msg]) => `${field}: ${msg}`)
-      .join(" | ");
-  }
-  return data?.detail || fallback;
-};
+import { formatProblemMessage } from "../utils/problemDetail";
 
 const UpdateProduct = () => {
   const { id } = useParams();

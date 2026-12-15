@@ -7,6 +7,10 @@ import AddProduct from "./components/AddProduct";
 import Product from "./components/Product";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import UpdateProduct from "./components/UpdateProduct";
+import Login from "./components/Login";
+import Register from "./components/Register";
+import AdminRoute from "./components/AdminRoute";
+import AdminProducts from "./components/AdminProducts";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap-icons/font/bootstrap-icons.min.css";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
@@ -35,11 +39,35 @@ function App() {
               />
             }
           />
-          <Route path="/add_product" element={<AddProduct />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
           <Route path="/product" element={<Product />} />
           <Route path="product/:id" element={<Product />} />
           <Route path="/cart" element={<Cart />} />
-          <Route path="/product/update/:id" element={<UpdateProduct />} />
+          <Route
+            path="/admin/products"
+            element={
+              <AdminRoute>
+                <AdminProducts />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/add_product"
+            element={
+              <AdminRoute>
+                <AddProduct />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/product/update/:id"
+            element={
+              <AdminRoute>
+                <UpdateProduct />
+              </AdminRoute>
+            }
+          />
         </Routes>
       </main>
     </BrowserRouter>
