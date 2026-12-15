@@ -39,3 +39,7 @@ test-results/
 *.iws
 *.swp
 *~
+
+# Local object storage uploads
+uploads/
+Ecommerce-Backend/uploads/
