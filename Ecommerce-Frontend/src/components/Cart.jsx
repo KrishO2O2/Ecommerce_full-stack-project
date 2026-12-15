@@ -1,61 +1,54 @@
 import { Link } from "react-router-dom";
-import { useContext, useState, useEffect } from "react";
+import { useContext, useEffect, useState } from "react";
 import AppContext from "../Context/Context";
-import axios from "axios";
+import API from "../axios";
 import CheckoutPopup from "./CheckoutPopup";
-import { Button } from 'react-bootstrap';
-
-const converUrlToFile = async (blobData, fileName) => {
-  const file = new File([blobData], fileName, { type: blobData.type });
-  return file;
-};
+import unplugged from "../assets/unplugged.png";
+import { formatPrice } from "../utils/currency";
 
 const Cart = () => {
-  const { cart, removeFromCart , clearCart } = useContext(AppContext);
-  const [cartItems, setCartItems] = useState([]);
-  const [cartImage, setCartImage] = useState([]);
+  const { cart, removeFromCart, clearCart } = useContext(AppContext);
+  const [fetchedItems, setFetchedItems] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [checkingOut, setCheckingOut] = useState(false);
+
+  const cartItems = cart.length === 0 ? [] : fetchedItems;
 
   const totalPrice = cartItems.reduce(
-    (acc, item) => acc + item.price * item.quantity,
+    (acc, item) => acc + Number(item.price) * item.quantity,
     0
   );
 
   useEffect(() => {
-    const fetchImagesAndUpdateCart = async () => {
-      console.log("Cart", cart);
+    if (!cart.length) {
+      return;
+    }
+    let ignore = false;
+    const syncCartProducts = async () => {
       try {
-        const response = await axios.get("http://localhost:8080/api/products");
-        const backendProductIds = response.data.map((product) => product.id);
-
-        const updatedCartItems = cart.filter((item) => backendProductIds.includes(item.id));
-        const cartItemsWithImages = await Promise.all(
-          updatedCartItems.map(async (item) => {
+        const refreshed = await Promise.all(
+          cart.map(async (item) => {
             try {
-              const response = await axios.get(
-                `http://localhost:8080/api/product/${item.id}/image`,
-                { responseType: "blob" }
-              );
-              const imageFile = await converUrlToFile(response.data, response.data.imageName);
-              setCartImage(imageFile)
-              const imageUrl = URL.createObjectURL(response.data);
-              return { ...item, imageUrl };
-            } catch (error) {
-              console.error("Error fetching image:", error);
-              return { ...item, imageUrl: "placeholder-image-url" };
+              const res = await API.get(`/products/${item.id}`);
+              return { ...res.data, quantity: item.quantity };
+            } catch {
+              return null;
             }
           })
         );
-        console.log("cart",cart)
-        setCartItems(cartItemsWithImages);
+        if (!ignore) {
+          setFetchedItems(refreshed.filter(Boolean));
+        }
       } catch (error) {
-        console.error("Error fetching product data:", error);
+        console.error("Error fetching cart product data:", error);
       }
     };
 
-    if (cart.length) {
-      fetchImagesAndUpdateCart();
-    }
+    syncCartProducts();
+
+    return () => {
+      ignore = true;
+    };
   }, [cart]);
 
   const handleIncreaseQuantity = (itemId) => {
@@ -63,15 +56,13 @@ const Cart = () => {
       if (item.id === itemId) {
         if (item.quantity < item.stockQuantity) {
           return { ...item, quantity: item.quantity + 1 };
-        } else {
-          alert("Cannot add more than available stock");
         }
+        alert("Cannot add more than available stock");
       }
       return item;
     });
-    setCartItems(newCartItems);
+    setFetchedItems(newCartItems);
   };
-  
 
   const handleDecreaseQuantity = (itemId) => {
     const newCartItems = cartItems.map((item) =>
@@ -79,142 +70,181 @@ const Cart = () => {
         ? { ...item, quantity: Math.max(item.quantity - 1, 1) }
         : item
     );
-    setCartItems(newCartItems);
+    setFetchedItems(newCartItems);
   };
 
   const handleRemoveFromCart = (itemId) => {
     removeFromCart(itemId);
-    const newCartItems = cartItems.filter((item) => item.id !== itemId);
-    setCartItems(newCartItems);
+    setFetchedItems((prev) => prev.filter((item) => item.id !== itemId));
   };
 
   const handleCheckout = async () => {
+    setCheckingOut(true);
     try {
       for (const item of cartItems) {
-        const { imageUrl: _imageUrl, imageName: _imageName, imageData: _imageData, imageType: _imageType, quantity: _quantity, ...rest } = item;
-        const updatedStockQuantity = item.stockQuantity - item.quantity;
-  
-        const updatedProductData = { ...rest, stockQuantity: updatedStockQuantity };
-        console.log("updated product data", updatedProductData)
-  
+        const updatedStockQuantity = Math.max(0, item.stockQuantity - item.quantity);
+        const updatedProductData = {
+          name: item.name,
+          description: item.description,
+          brand: item.brand,
+          price: item.price,
+          category: item.category,
+          releaseDate: item.releaseDate,
+          productAvailable: updatedStockQuantity > 0,
+          stockQuantity: updatedStockQuantity,
+        };
+
         const cartProduct = new FormData();
-        cartProduct.append("imageFile", cartImage);
         cartProduct.append(
           "product",
           new Blob([JSON.stringify(updatedProductData)], { type: "application/json" })
         );
-  
-        await axios
-          .put(`http://localhost:8080/api/product/${item.id}`, cartProduct, {
-            headers: {
-              "Content-Type": "multipart/form-data",
-            },
-          })
-          .then((_response) => {
-            console.log("Product updated successfully:", (cartProduct));
-          })
-          .catch((error) => {
-            console.error("Error updating product:", error);
-          });
+
+        await API.put(`/products/${item.id}`, cartProduct);
       }
       clearCart();
-      setCartItems([]);
+      setFetchedItems([]);
       setShowModal(false);
     } catch (error) {
-      console.log("error during checkout", error);
+      console.error("Error during checkout", error);
+      alert(error.response?.data?.detail || "Checkout failed");
+    } finally {
+      setCheckingOut(false);
     }
   };
 
   return (
-    <div className="cart-container">
-      <div className="shopping-cart">
-        <div className="title">Shopping Bag</div>
-        {cartItems.length === 0 ? (
-          <div className="empty-cart">
-            <i className="bi bi-cart-x"></i>
-            <h4>Your cart is empty</h4>
-            <p>Looks like you haven't added anything yet.</p>
-            <Link to="/" className="empty-cart-cta">Continue shopping</Link>
-          </div>
-        ) : (
-          <>
-            {cartItems.map((item) => (
-              <li key={item.id} className="cart-item">
-                <div
-                  className="item"
-                  style={{ display: "flex", alignContent: "center" }}
-                  key={item.id}
-                >
-                 
-                  <div>
-                    <img
-                      src={item.imageUrl}
-                      alt={item.name}
-                      className="cart-item-image"
-                    />
-                  </div>
-                  <div className="description">
-                    <span>{item.brand}</span>
-                    <span>{item.name}</span>
-                  </div>
-
-                  <div className="quantity">
-                    <button
-                      className="plus-btn"
-                      type="button"
-                      name="button"
-                      onClick={() => handleIncreaseQuantity(item.id)}
-                    >
-                      <i className="bi bi-plus-square-fill"></i>
-                    </button>
-                    <input
-                      type="button"
-                      name="name"
-                      value={item.quantity}
-                      readOnly
-                    />
-                    <button
-                      className="minus-btn"
-                      type="button"
-                      name="button"
-                      onClick={() => handleDecreaseQuantity(item.id)}
-                    >
-                      <i className="bi bi-dash-square-fill"></i>
-                    </button>
-                  </div>
-
-                  <div className="total-price " style={{ textAlign: "center" }}>
-                    ${item.price * item.quantity}
-                  </div>
-                  <button
-                    className="remove-btn"
-                    onClick={() => handleRemoveFromCart(item.id)}
-                  >
-                    <i className="bi bi-trash3-fill"></i>
-                  </button>
-                </div>
-              </li>
-            ))}
-            <div className="total">Total: ${totalPrice}</div>
-            <Button
-              className="btn btn-primary"
-              style={{ width: "100%" }}
-              onClick={() => setShowModal(true)}
-            >
-              Checkout
-            </Button>
-          </>
+    <div className="container py-4">
+      <div className="d-flex justify-content-between align-items-center mb-4">
+        <h1 className="h3 fw-bold mb-0">Shopping Bag</h1>
+        {cartItems.length > 0 && (
+          <Link to="/" className="btn btn-outline-secondary btn-sm">
+            Continue shopping
+          </Link>
         )}
       </div>
+
+      {cartItems.length === 0 ? (
+        <div className="surface-card empty-state mx-auto" style={{ maxWidth: "520px" }}>
+          <i className="bi bi-cart-x" aria-hidden="true"></i>
+          <h2 className="h5 mb-2">Your cart is empty</h2>
+          <p className="text-body-secondary mb-3">
+            Looks like you haven't added anything yet.
+          </p>
+          <Link to="/" className="btn btn-primary px-4">
+            Browse Products
+          </Link>
+        </div>
+      ) : (
+        <div className="row g-4 align-items-start">
+          <div className="col-lg-8">
+            <div className="surface-card divide-y">
+              {cartItems.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className={`p-3 p-md-4 d-flex flex-wrap align-items-center gap-3 ${
+                    idx > 0 ? "border-top" : ""
+                  }`}
+                >
+                  <Link to={`/product/${item.id}`}>
+                    <img
+                      src={item.imageUrl || unplugged}
+                      alt={item.name}
+                      className="cart-thumb"
+                    />
+                  </Link>
+
+                  <div className="flex-grow-1 min-w-0">
+                    <div className="small text-uppercase text-body-secondary fw-semibold">
+                      {item.brand}
+                    </div>
+                    <Link
+                      to={`/product/${item.id}`}
+                      className="fw-semibold text-decoration-none text-reset d-block text-truncate"
+                    >
+                      {item.name}
+                    </Link>
+                    <div className="small text-body-secondary">
+                      {formatPrice(item.price)} each
+                    </div>
+                  </div>
+
+                  <div className="qty-stepper">
+                    <button
+                      type="button"
+                      aria-label={`Decrease quantity for ${item.name}`}
+                      onClick={() => handleDecreaseQuantity(item.id)}
+                      disabled={item.quantity <= 1}
+                    >
+                      <i className="bi bi-dash" aria-hidden="true"></i>
+                    </button>
+                    <span>{item.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label={`Increase quantity for ${item.name}`}
+                      onClick={() => handleIncreaseQuantity(item.id)}
+                    >
+                      <i className="bi bi-plus" aria-hidden="true"></i>
+                    </button>
+                  </div>
+
+                  <div
+                    className="fw-bold text-end"
+                    style={{ minWidth: "90px" }}
+                  >
+                    {formatPrice(item.price * item.quantity)}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger btn-sm"
+                    aria-label={`Remove ${item.name} from cart`}
+                    onClick={() => handleRemoveFromCart(item.id)}
+                  >
+                    <i className="bi bi-trash3" aria-hidden="true"></i>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="col-lg-4">
+            <div className="surface-card p-4">
+              <h2 className="h5 fw-bold mb-3">Order Summary</h2>
+              <div className="d-flex justify-content-between mb-2 small text-body-secondary">
+                <span>Subtotal</span>
+                <span>{formatPrice(totalPrice)}</span>
+              </div>
+              <div className="d-flex justify-content-between mb-3 small text-body-secondary">
+                <span>Shipping</span>
+                <span className="text-success fw-medium">Free</span>
+              </div>
+              <hr />
+              <div className="d-flex justify-content-between align-items-center mb-4">
+                <span className="fw-bold">Total</span>
+                <span className="h4 fw-bold mb-0">{formatPrice(totalPrice)}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary w-100 py-2 fw-semibold"
+                onClick={() => setShowModal(true)}
+              >
+                Checkout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <CheckoutPopup
         show={showModal}
         handleClose={() => setShowModal(false)}
         cartItems={cartItems}
         totalPrice={totalPrice}
         handleCheckout={handleCheckout}
+        checkingOut={checkingOut}
       />
     </div>
-
   );
 };
 

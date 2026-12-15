@@ -1,13 +1,29 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
-import axios from "axios";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import API from "../axios";
+import unplugged from "../assets/unplugged.png";
+
+const formatProblemMessage = (error, fallback) => {
+  const data = error?.response?.data;
+  if (data?.errors && typeof data.errors === "object") {
+    return Object.entries(data.errors)
+      .map(([field, msg]) => `${field}: ${msg}`)
+      .join(" | ");
+  }
+  return data?.detail || fallback;
+};
 
 const UpdateProduct = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [product, setProduct] = useState({});
-  const [image, setImage] = useState();
+  const [image, setImage] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const objectUrlRef = useRef("");
   const [updateProduct, setUpdateProduct] = useState({
-    id: null,
     name: "",
     description: "",
     brand: "",
@@ -18,104 +34,168 @@ const UpdateProduct = () => {
     stockQuantity: "",
   });
 
-  const converUrlToFile = async (blobData, fileName) => {
-    const file = new File([blobData], fileName, { type: blobData.type });
-    return file;
-  };
-
   useEffect(() => {
+    let ignore = false;
     const fetchProduct = async () => {
       try {
-        const response = await axios.get(
-          `http://localhost:8080/api/product/${id}`
-        );
-
-        setProduct(response.data);
-      
-        const responseImage = await axios.get(
-          `http://localhost:8080/api/product/${id}/image`,
-          { responseType: "blob" }
-        );
-       const imageFile = await converUrlToFile(responseImage.data,response.data.imageName)
-        setImage(imageFile);     
-        setUpdateProduct(response.data);
+        const response = await API.get(`/products/${id}`);
+        if (!ignore) {
+          const data = response.data;
+          setProduct(data);
+          setPreviewUrl(data.imageUrl || "");
+          setUpdateProduct({
+            name: data.name || "",
+            description: data.description || "",
+            brand: data.brand || "",
+            price: data.price ?? "",
+            category: data.category || "",
+            releaseDate: data.releaseDate || "",
+            productAvailable: Boolean(data.productAvailable),
+            stockQuantity: data.stockQuantity ?? 0,
+          });
+        }
       } catch (error) {
         console.error("Error fetching product:", error);
+        if (!ignore) {
+          setErrorMessage(error.response?.data?.detail || "Failed to load product.");
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
       }
     };
 
     fetchProduct();
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   useEffect(() => {
-    console.log("image Updated", image);
-  }, [image]);
- 
-  const handleSubmit = async(e) => {
-    e.preventDefault();
-    console.log("images", image)
-    console.log("productsdfsfsf", updateProduct)
-    const updatedProduct = new FormData();
-    updatedProduct.append("imageFile", image);
-    updatedProduct.append(
-      "product",
-      new Blob([JSON.stringify(updateProduct)], { type: "application/json" })
-    );
-  
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
+  }, []);
 
-  console.log("formData : ", updatedProduct)
-    axios
-      .put(`http://localhost:8080/api/product/${id}`, updatedProduct, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      })
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorMessage("");
+
+    const payload = {
+      name: updateProduct.name,
+      description: updateProduct.description,
+      brand: updateProduct.brand,
+      price: updateProduct.price === "" ? null : Number(updateProduct.price),
+      category: updateProduct.category,
+      releaseDate: updateProduct.releaseDate || null,
+      productAvailable: Boolean(updateProduct.productAvailable),
+      stockQuantity:
+        updateProduct.stockQuantity === ""
+          ? null
+          : Number(updateProduct.stockQuantity),
+    };
+
+    const formData = new FormData();
+    if (image) {
+      formData.append("imageFile", image);
+    }
+    formData.append(
+      "product",
+      new Blob([JSON.stringify(payload)], { type: "application/json" })
+    );
+
+    API.put(`/products/${id}`, formData)
       .then((_response) => {
-        console.log("Product updated successfully:", updatedProduct);
-        alert("Product updated successfully!");
+        navigate(`/product/${id}`);
       })
       .catch((error) => {
         console.error("Error updating product:", error);
-        console.log("product unsuccessfull update",updateProduct)
-        alert("Failed to update product. Please try again.");
+        setErrorMessage(
+          formatProblemMessage(error, "Failed to update product. Please try again.")
+        );
+      })
+      .finally(() => {
+        setSubmitting(false);
       });
   };
- 
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setUpdateProduct({
-      ...updateProduct,
-      [name]: value,
-    });
+    setUpdateProduct((prev) => ({ ...prev, [name]: value }));
+    if (errorMessage) setErrorMessage("");
   };
-  
+
   const handleImageChange = (e) => {
-    setImage(e.target.files[0]);
+    const file = e.target.files[0] || null;
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = "";
+    }
+    setImage(file);
+    if (file) {
+      const nextUrl = URL.createObjectURL(file);
+      objectUrlRef.current = nextUrl;
+      setPreviewUrl(nextUrl);
+    } else {
+      setPreviewUrl(product.imageUrl || "");
+    }
   };
-  
+
+  if (loading) {
+    return (
+      <div className="container py-5 text-center">
+        <div className="spinner-border text-primary" role="status">
+          <span className="visually-hidden">Loading...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="update-product-container" >
-      <div className="center-container"style={{marginTop:"7rem"}}>
-        <h1>Update Product</h1>
-        <form className="row g-3 pt-1" onSubmit={handleSubmit}>
+    <div className="container py-4">
+      <div className="surface-card p-4 p-md-5 mx-auto" style={{ maxWidth: "760px" }}>
+        <div className="d-flex justify-content-between align-items-center mb-4">
+          <div>
+            <h1 className="h3 fw-bold mb-1">Update Product</h1>
+            <p className="text-body-secondary small mb-0">
+              Leave image blank to keep the existing product photo
+            </p>
+          </div>
+          <Link to={`/product/${id}`} className="btn btn-outline-secondary btn-sm">
+            Cancel
+          </Link>
+        </div>
+
+        {errorMessage && (
+          <div className="alert alert-danger" role="alert" aria-live="polite">
+            {errorMessage}
+          </div>
+        )}
+
+        <form className="row g-3" onSubmit={handleSubmit}>
           <div className="col-md-6">
-            <label className="form-label">
-              <h6>Name</h6>
+            <label htmlFor="name" className="form-label fw-medium">
+              Name <span className="text-danger" aria-hidden="true">*</span>
             </label>
             <input
               type="text"
               className="form-control"
+              id="name"
               placeholder={product.name}
               value={updateProduct.name}
               onChange={handleChange}
               name="name"
+              required
             />
           </div>
+
           <div className="col-md-6">
-            <label className="form-label">
-              <h6>Brand</h6>
+            <label htmlFor="brand" className="form-label fw-medium">
+              Brand <span className="text-danger" aria-hidden="true">*</span>
             </label>
             <input
               type="text"
@@ -125,39 +205,47 @@ const UpdateProduct = () => {
               value={updateProduct.brand}
               onChange={handleChange}
               id="brand"
+              required
             />
           </div>
+
           <div className="col-12">
-            <label className="form-label">
-              <h6>Description</h6>
+            <label htmlFor="description" className="form-label fw-medium">
+              Description <span className="text-danger" aria-hidden="true">*</span>
             </label>
-            <input
-              type="text"
+            <textarea
               className="form-control"
+              rows={3}
               placeholder={product.description}
               name="description"
               onChange={handleChange}
               value={updateProduct.description}
               id="description"
+              required
             />
           </div>
-          <div className="col-5">
-            <label className="form-label">
-              <h6>Price</h6>
+
+          <div className="col-md-6">
+            <label htmlFor="price" className="form-label fw-medium">
+              Price (INR) <span className="text-danger" aria-hidden="true">*</span>
             </label>
             <input
               type="number"
+              step="0.01"
+              min="0.01"
               className="form-control"
               onChange={handleChange}
               value={updateProduct.price}
               placeholder={product.price}
               name="price"
               id="price"
+              required
             />
           </div>
+
           <div className="col-md-6">
-            <label className="form-label">
-              <h6>Category</h6>
+            <label htmlFor="category" className="form-label fw-medium">
+              Category <span className="text-danger" aria-hidden="true">*</span>
             </label>
             <select
               className="form-select"
@@ -165,55 +253,68 @@ const UpdateProduct = () => {
               onChange={handleChange}
               name="category"
               id="category"
+              required
             >
               <option value="">Select category</option>
-              <option value="laptop">Laptop</option>
-              <option value="headphone">Headphone</option>
-              <option value="mobile">Mobile</option>
-              <option value="electronics">Electronics</option>
-              <option value="toys">Toys</option>
-              <option value="fashion">Fashion</option>
+              <option value="Laptop">Laptop</option>
+              <option value="Headphone">Headphone</option>
+              <option value="Mobile">Mobile</option>
+              <option value="Electronics">Electronics</option>
+              <option value="Toys">Toys</option>
+              <option value="Fashion">Fashion</option>
             </select>
           </div>
 
-          <div className="col-md-4">
-            <label className="form-label">
-              <h6>Stock Quantity</h6>
+          <div className="col-md-6">
+            <label htmlFor="stockQuantity" className="form-label fw-medium">
+              Stock Quantity <span className="text-danger" aria-hidden="true">*</span>
             </label>
             <input
               type="number"
+              min="0"
               className="form-control"
               onChange={handleChange}
               placeholder={product.stockQuantity}
               value={updateProduct.stockQuantity}
               name="stockQuantity"
               id="stockQuantity"
+              required
             />
           </div>
-          <div className="col-md-8">
-            <label className="form-label">
-              <h6>Image</h6>
+
+          <div className="col-md-6">
+            <label htmlFor="releaseDate" className="form-label fw-medium">
+              Release Date
+            </label>
+            <input
+              type="date"
+              className="form-control"
+              onChange={handleChange}
+              value={updateProduct.releaseDate || ""}
+              name="releaseDate"
+              id="releaseDate"
+            />
+          </div>
+
+          <div className="col-12">
+            <label htmlFor="imageUrl" className="form-label fw-medium">
+              Replace Product Image (optional)
             </label>
             <img
-              src={image ? URL.createObjectURL(image) : "Image unavailable"}
-              alt={product.imageName}
-              style={{
-                width: "100%",
-                height: "180px",
-                objectFit: "cover",
-                padding: "5px",
-                margin: "0",
-              }}
+              src={previewUrl || unplugged}
+              alt={product.imageName || product.name}
+              className="form-preview-img mb-2"
             />
             <input
               className="form-control"
               type="file"
+              accept="image/png,image/jpeg,image/webp"
               onChange={handleImageChange}
-              placeholder="Upload image"
               name="imageUrl"
               id="imageUrl"
             />
           </div>
+
           <div className="col-12">
             <div className="form-check">
               <input
@@ -223,16 +324,25 @@ const UpdateProduct = () => {
                 id="gridCheck"
                 checked={updateProduct.productAvailable}
                 onChange={(e) =>
-                  setUpdateProduct({ ...updateProduct, productAvailable: e.target.checked })
+                  setUpdateProduct((prev) => ({
+                    ...prev,
+                    productAvailable: e.target.checked,
+                  }))
                 }
               />
-              <label className="form-check-label">Product Available</label>
+              <label htmlFor="gridCheck" className="form-check-label">
+                Available for purchase
+              </label>
             </div>
           </div>
 
-          <div className="col-12">
-            <button type="submit" className="btn btn-primary">
-              Submit
+          <div className="col-12 pt-2">
+            <button
+              type="submit"
+              className="btn btn-primary px-4"
+              disabled={submitting}
+            >
+              {submitting ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>
