@@ -2,14 +2,18 @@
 
 Items discovered during audit/implementation that belong to later phases (to keep each phase strictly scoped):
 
-## Phase 3 — Auth & Security
-- Protect `POST/PUT/DELETE /api/v1/products/**` behind `ROLE_ADMIN` and add login/register/refresh-cookie flow.
-- Rate-limit login attempts with Bucket4j (`429 Too Many Requests`).
-- Clear `input`/dropdown state nicely on outside-click in `Navbar.jsx` and move Add/Update/Delete controls to protected admin views.
-
 ## Phase 4 — Cart & Orders
 - Sync `Cart.jsx` quantity `+`/`-` back to `AppContext`/`localStorage` and migrate authenticated cart to server-side `/api/v1/cart` with guest cart merge on login.
 - Replace temporary `Cart.jsx` `PUT /products/{id}` checkout with transactional `POST /api/v1/orders/checkout` + `Idempotency-Key` + atomic conditional stock decrement.
+
+## Future Hardening (Deferred Beyond Phase 3)
+- Move `LoginRateLimiter` token buckets from in-memory to Redis/distributed storage for multi-instance deployments (and resolve forwarded client IP headers only from trusted proxies).
+- Clear `Navbar.jsx` search dropdown cleanly on outside-click / `Escape`.
+
+## Completed from Backlog (Phase 3)
+- Protected `POST/PUT/DELETE /api/v1/products/**` behind `ROLE_ADMIN` with public catalog reads and `/api/v1/auth/**` endpoints (`ADR-008`, `ADR-009`).
+- Added in-memory Bucket4j rate limiting (`429 Too Many Requests` + `Retry-After`) on `POST /api/v1/auth/login` (`ADR-011`).
+- Moved Add/Update/Delete controls behind `<AdminRoute>` (`/admin/products`, `/add_product`, `/product/update/:id`) and added `Login`, `Register`, `AuthContext`, and Axios single-flight refresh interceptor.
 
 ## Completed from Backlog (Phase 2)
 - Replaced broken `data1.sql` with Flyway `V1` + `V2` migrations and `pg_trgm` search indexes.
