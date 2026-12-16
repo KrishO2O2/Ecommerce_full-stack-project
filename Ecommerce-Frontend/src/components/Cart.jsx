@@ -1,6 +1,7 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useContext, useEffect, useState } from "react";
 import AppContext from "../Context/Context";
+import { useAuth } from "../hooks/useAuth";
 import API from "../axios";
 import CheckoutPopup from "./CheckoutPopup";
 import unplugged from "../assets/unplugged.png";
@@ -8,6 +9,8 @@ import { formatPrice } from "../utils/currency";
 
 const Cart = () => {
   const { cart, removeFromCart, clearCart } = useContext(AppContext);
+  const { isAuthenticated, isAdmin } = useAuth();
+  const navigate = useNavigate();
   const [fetchedItems, setFetchedItems] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
@@ -79,6 +82,16 @@ const Cart = () => {
   };
 
   const handleCheckout = async () => {
+    if (!isAuthenticated) {
+      setShowModal(false);
+      navigate("/login", { state: { from: { pathname: "/cart" } } });
+      return;
+    }
+    if (!isAdmin) {
+      alert("Server-side user checkout (Orders API) will be enabled in Phase 4. Currently catalog updates require an ADMIN account.");
+      setShowModal(false);
+      return;
+    }
     setCheckingOut(true);
     try {
       for (const item of cartItems) {

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import AppContext from "../Context/Context";
+import { useAuth } from "../hooks/useAuth";
 import API from "../axios";
 import unplugged from "../assets/unplugged.png";
 import { formatPrice } from "../utils/currency";
@@ -37,6 +38,7 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
   };
 
   const { cart } = useContext(AppContext);
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const navigate = useNavigate();
 
@@ -114,6 +116,11 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
     navigate("/");
   };
 
+  const handleLogout = async () => {
+    await logout();
+    navigate("/");
+  };
+
   const toggleTheme = () => {
     const newTheme = theme === "dark-theme" ? "light-theme" : "dark-theme";
     setTheme(newTheme);
@@ -134,7 +141,7 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
             <span className="site-brand__icon" aria-hidden="true">
               <i className="bi bi-bag-check-fill"></i>
             </span>
-            <span>HiTeckKart</span>
+            <span>ByteBazaar</span>
           </Link>
 
           <button
@@ -159,11 +166,6 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
                   onClick={() => onSelectCategory("")}
                 >
                   Home
-                </NavLink>
-              </li>
-              <li className="nav-item">
-                <NavLink className="nav-link" to="/add_product">
-                  Add Product
                 </NavLink>
               </li>
               <li className="nav-item dropdown">
@@ -200,6 +202,13 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
                   ))}
                 </ul>
               </li>
+              {isAdmin && (
+                <li className="nav-item">
+                  <NavLink className="nav-link" to="/admin/products">
+                    Admin
+                  </NavLink>
+                </li>
+              )}
             </ul>
 
             <div className="d-flex align-items-center gap-2 flex-wrap flex-lg-nowrap mt-2 mt-lg-0">
@@ -275,6 +284,54 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
                 <span>Cart</span>
                 {cartCount > 0 && <span className="nav-cart-badge">{cartCount}</span>}
               </Link>
+
+              {isAuthenticated ? (
+                <div className="dropdown">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm dropdown-toggle d-inline-flex align-items-center gap-2"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >
+                    <i className="bi bi-person-circle" aria-hidden="true"></i>
+                    <span className="text-truncate" style={{ maxWidth: "120px" }}>
+                      {user.fullName}
+                    </span>
+                    {isAdmin && <span className="badge text-bg-primary">Admin</span>}
+                  </button>
+                  <ul className="dropdown-menu dropdown-menu-end">
+                    <li className="px-3 py-1 small text-body-secondary">
+                      {user.email}
+                    </li>
+                    <li><hr className="dropdown-divider" /></li>
+                    {isAdmin && (
+                      <li>
+                        <Link className="dropdown-item" to="/admin/products">
+                          Manage Products
+                        </Link>
+                      </li>
+                    )}
+                    <li>
+                      <button
+                        type="button"
+                        className="dropdown-item text-danger"
+                        onClick={handleLogout}
+                      >
+                        Sign out
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              ) : (
+                <div className="d-flex align-items-center gap-2">
+                  <Link to="/login" className="btn btn-outline-primary btn-sm text-nowrap">
+                    Sign in
+                  </Link>
+                  <Link to="/register" className="btn btn-primary btn-sm text-nowrap">
+                    Register
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </div>

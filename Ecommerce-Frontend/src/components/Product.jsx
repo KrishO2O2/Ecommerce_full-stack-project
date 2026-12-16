@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useContext, useEffect, useState } from "react";
 import AppContext from "../Context/Context";
+import { useAuth } from "../hooks/useAuth";
 import API from "../axios";
 import unplugged from "../assets/unplugged.png";
 import { formatPrice } from "../utils/currency";
@@ -8,6 +9,7 @@ import { formatPrice } from "../utils/currency";
 const Product = () => {
   const { id } = useParams();
   const { addToCart, removeFromCart, refreshData } = useContext(AppContext);
+  const { isAdmin } = useAuth();
   const [product, setProduct] = useState(null);
   const [error, setError] = useState("");
   const [addedFeedback, setAddedFeedback] = useState(false);
@@ -177,24 +179,26 @@ const Product = () => {
               </Link>
             </div>
 
-            <div className="d-flex flex-wrap gap-2 pt-3 border-top mt-2">
-              <button
-                type="button"
-                className="btn btn-outline-primary btn-sm"
-                onClick={() => navigate(`/product/update/${id}`)}
-              >
-                <i className="bi bi-pencil me-1" aria-hidden="true"></i>
-                Edit Product
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-danger btn-sm"
-                onClick={deleteProduct}
-              >
-                <i className="bi bi-trash3 me-1" aria-hidden="true"></i>
-                Delete Product
-              </button>
-            </div>
+            {isAdmin && (
+              <div className="d-flex flex-wrap gap-2 pt-3 border-top mt-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm"
+                  onClick={() => navigate(`/product/update/${id}`)}
+                >
+                  <i className="bi bi-pencil me-1" aria-hidden="true"></i>
+                  Edit Product
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-danger btn-sm"
+                  onClick={deleteProduct}
+                >
+                  <i className="bi bi-trash3 me-1" aria-hidden="true"></i>
+                  Delete Product
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

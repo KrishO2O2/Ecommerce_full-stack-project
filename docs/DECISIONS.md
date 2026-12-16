@@ -61,3 +61,34 @@ This document records non-obvious technical and architectural decisions made whi
 - **Why:** Eliminates `N` redundant Axios blob fetches and `URL.createObjectURL` memory leaks on every catalog load, restores consistent category filtering/editing, and fixes the Phase 0 bug where `PUT /api/product/{id}` ignored `{id}` and broke `imageType`.
 - **Alternatives Rejected:**
   - *Continue fetching blobs via Axios:* Necessary only if images required `Authorization` headers; public catalog images benefit from native browser caching and `loading="lazy"`.
+
+## ADR-008: Stateless JWT Authentication via Spring Security OAuth2 Resource Server (Nimbus HS256)
+- **Phase:** Phase 3 (Auth)
+- **Decision:** Use `spring-boot-starter-oauth2-resource-server` with `NimbusJwtEncoder` and `NimbusJwtDecoder` configured with a symmetric HS256 `SecretKey` (validated to be at least 32 bytes) and stateless `SecurityFilterChain` (`SessionCreationPolicy.STATELESS`).
+- **Why:** `spring-boot-starter-oauth2-resource-server` is BOM-managed in Spring Boot 4.2.0 and delegates JWT parsing/signing to Nimbus JOSE + JWT, avoiding Jackson 2 vs Jackson 3 incompatibility issues introduced by libraries such as `jjwt-jackson` on Boot 4. It also integrates natively with Spring Security's `BearerTokenAuthenticationFilter` and `@WebMvcTest` `jwt()` post-processors.
+- **Alternatives Rejected:**
+  - *`jjwt-jackson`:* Introduces Jackson 2 serialization conflicts or extra exclusion wiring in a Boot 4 / Jackson 3 stack.
+  - *Database-backed opaque access tokens:* Requires a database lookup on every authenticated API call instead of cryptographic signature validation.
+
+## ADR-009: In-Memory Access JWT + HttpOnly Rotating Refresh Token Cookie with Reuse Detection
+- **Phase:** Phase 3 (Auth)
+- **Decision:** Keep the short-lived access JWT solely in module-scoped JavaScript memory (`Ecommerce-Frontend/src/utils/authTokenStore.js`), store the opaque refresh token in an `HttpOnly`, path-scoped (`/api/v1/auth`), configurable `SameSite` (`Lax` by default) cookie, persist only its SHA-256 hash (`token_hash`) and `family_id` in PostgreSQL (`refresh_tokens`), rotate the refresh token on every `POST /api/v1/auth/refresh` call, and revoke the entire `family_id` inside `RefreshTokenService.revokeFamilyInNewTx` (`Propagation.REQUIRES_NEW`) if a previously revoked token is replayed.
+- **Why:** Avoiding `localStorage`/`sessionStorage` for access tokens limits XSS token exfiltration, while persisting SHA-256 hashes of rotating opaque refresh tokens gives revocable sessions on logout and automatic blast-radius containment when a stolen refresh token is reused.
+- **Alternatives Rejected:**
+  - *Storing JWTs in `localStorage`:* Exposed directly to any injected third-party script or XSS vector.
+  - *Stateless non-rotated refresh JWTs:* Cannot be revoked individually or per-family on logout or suspected compromise.
+
+## ADR-010: Delegate Security Rejections to `HandlerExceptionResolver` for Uniform RFC 9457 `ProblemDetail`
+- **Phase:** Phase 3 (Auth)
+- **Decision:** Wire `AuthenticationEntryPoint`, `AccessDeniedHandler`, and `LoginRateLimitFilter` to `@Qualifier("handlerExceptionResolver")` `HandlerExceptionResolver` so security errors are handled centrally by `GlobalExceptionHandler` (`401 Unauthorized`, `403 Forbidden`, `429 Too Many Requests`).
+- **Why:** Reuses Spring MVC's `ProblemDetail` serialization, content negotiation, and exception logging instead of duplicating response-writing logic inside servlet filters.
+- **Alternatives Rejected:**
+  - *Manual `ObjectMapper` response serialization inside filters/handlers:* Splits error formatting across multiple places and risks drifting from the controller exception schema.
+
+## ADR-011: Bucket4j Token-Bucket Rate Limiting on Login and Stateless CSRF Handling
+- **Phase:** Phase 3 (Auth)
+- **Decision:** Apply an in-memory Bucket4j (`bucket4j_jdk17-core` `8.23.0`) token bucket keyed by `request.getRemoteAddr()` inside `LoginRateLimitFilter` for `POST /api/v1/auth/login` (returning `429` + `Retry-After`), and disable CSRF for the stateless API (`csrf(AbstractHttpConfigurer::disable)`) while scoping the `refresh_token` cookie to `/api/v1/auth` with `SameSite=Lax` and CORS restricted to `app.cors.allowed-origins`.
+- **Why:** Prevents unbounded brute-force login attempts on the single-instance backend without requiring external Redis infrastructure in Phase 3, while `Bearer` header auth for resource endpoints is immune to browser-attached cookie CSRF.
+- **Alternatives Rejected:**
+  - *Redis-backed distributed rate limiting in Phase 3:* Deferred to multi-instance deployment in `docs/BACKLOG.md` to keep local dev topology minimal (`PostgreSQL` + backend + frontend).
+  - *Username-only account lockout:* Allows distributed password spraying across many accounts and enables denial-of-service lockouts of legitimate users.

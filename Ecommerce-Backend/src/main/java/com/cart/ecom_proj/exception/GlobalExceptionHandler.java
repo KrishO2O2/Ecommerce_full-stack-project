@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -99,6 +101,40 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Unsupported Media Type",
                 ex.getMessage(),
                 "https://api.ecommerce.local/errors/unsupported-media-type");
+    }
+
+    @ExceptionHandler({UnauthorizedException.class, AuthenticationException.class})
+    public ProblemDetail handleUnauthorized(RuntimeException ex) {
+        String detail = ex instanceof UnauthorizedException
+                ? ex.getMessage()
+                : "Authentication is required to access this resource.";
+        return createProblem(
+                HttpStatus.UNAUTHORIZED,
+                "Unauthorized",
+                detail,
+                "https://api.ecommerce.local/errors/unauthorized");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        return createProblem(
+                HttpStatus.FORBIDDEN,
+                "Forbidden",
+                "You do not have permission to perform this action.",
+                "https://api.ecommerce.local/errors/forbidden");
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ProblemDetail> handleRateLimited(RateLimitExceededException ex) {
+        ProblemDetail problem = createProblem(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Too Many Requests",
+                ex.getMessage(),
+                "https://api.ecommerce.local/errors/rate-limit-exceeded");
+        problem.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(problem);
     }
 
     @ExceptionHandler({ConflictException.class, DataIntegrityViolationException.class})

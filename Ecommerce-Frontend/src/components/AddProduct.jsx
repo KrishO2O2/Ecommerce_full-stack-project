@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import API from "../axios";
-
-const formatProblemMessage = (error, fallback) => {
-  const data = error?.response?.data;
-  if (data?.errors && typeof data.errors === "object") {
-    return Object.entries(data.errors)
-      .map(([field, msg]) => `${field}: ${msg}`)
-      .join(" | ");
-  }
-  return data?.detail || fallback;
-};
+import { formatProblemMessage } from "../utils/problemDetail";
 
 const AddProduct = () => {
   const navigate = useNavigate();
@@ -107,8 +98,8 @@ const AddProduct = () => {
               Publish a new item to the store catalog
             </p>
           </div>
-          <Link to="/" className="btn btn-outline-secondary btn-sm">
-            Cancel
+          <Link to="/admin/products" className="btn btn-outline-secondary btn-sm">
+            Back to Admin
           </Link>
         </div>
 
