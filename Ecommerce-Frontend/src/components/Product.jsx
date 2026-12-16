@@ -1,170 +1,204 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useContext, useEffect, useState } from "react";
 import AppContext from "../Context/Context";
-import axios from "../axios";
+import API from "../axios";
+import unplugged from "../assets/unplugged.png";
+import { formatPrice } from "../utils/currency";
+
 const Product = () => {
   const { id } = useParams();
-  const { addToCart, removeFromCart, refreshData } =
-    useContext(AppContext);
+  const { addToCart, removeFromCart, refreshData } = useContext(AppContext);
   const [product, setProduct] = useState(null);
-  const [imageUrl, setImageUrl] = useState("");
+  const [error, setError] = useState("");
+  const [addedFeedback, setAddedFeedback] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
+    let ignore = false;
     const fetchProduct = async () => {
       try {
-        const response = await axios.get(
-          `http://localhost:8080/api/product/${id}`
-        );
-        setProduct(response.data);
-        if (response.data.imageName) {
-          fetchImage();
+        const response = await API.get(`/products/${id}`);
+        if (!ignore) {
+          setProduct(response.data);
+          setError("");
         }
-      } catch (error) {
-        console.error("Error fetching product:", error);
+      } catch (err) {
+        console.error("Error fetching product:", err);
+        if (!ignore) {
+          setError(err.response?.data?.detail || "Product not found");
+        }
       }
     };
 
-    const fetchImage = async () => {
-      const response = await axios.get(
-        `http://localhost:8080/api/product/${id}/image`,
-        { responseType: "blob" }
-      );
-      setImageUrl(URL.createObjectURL(response.data));
-    };
-
     fetchProduct();
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   const deleteProduct = async () => {
+    if (!window.confirm(`Delete "${product.name}"? This cannot be undone.`)) {
+      return;
+    }
     try {
-      await axios.delete(`http://localhost:8080/api/product/${id}`);
-      removeFromCart(id);
-      console.log("Product deleted successfully");
-      alert("Product deleted successfully");
+      await API.delete(`/products/${id}`);
+      removeFromCart(Number(id));
       refreshData();
       navigate("/");
-    } catch (error) {
-      console.error("Error deleting product:", error);
+    } catch (err) {
+      console.error("Error deleting product:", err);
+      alert(err.response?.data?.detail || "Error deleting product");
     }
   };
 
-  const handleEditClick = () => {
-    navigate(`/product/update/${id}`);
+  const handleAddToCart = () => {
+    addToCart(product);
+    setAddedFeedback(true);
+    setTimeout(() => setAddedFeedback(false), 1200);
   };
 
-  const handlAddToCart = () => {
-    addToCart(product);
-    alert("Product added to cart");
-  };
-  if (!product) {
+  if (error) {
     return (
-      <h2 className="text-center" style={{ padding: "10rem" }}>
-        Loading...
-      </h2>
+      <div className="container py-5">
+        <div className="surface-card empty-state mx-auto" style={{ maxWidth: "520px" }}>
+          <i className="bi bi-exclamation-circle" aria-hidden="true"></i>
+          <h2 className="h5 mb-2">{error}</h2>
+          <Link to="/" className="btn btn-primary btn-sm mt-2">
+            Back to catalog
+          </Link>
+        </div>
+      </div>
     );
   }
+
+  if (!product) {
+    return (
+      <div className="container py-5 text-center">
+        <div className="spinner-border text-primary" role="status">
+          <span className="visually-hidden">Loading...</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <>
-      <div className="containers" style={{ display: "flex" }}>
-        <img
-          className="left-column-img"
-          src={imageUrl}
-          alt={product.imageName}
-          style={{ width: "50%", height: "auto" }}
-        />
+    <div className="container py-4">
+      <nav aria-label="Breadcrumb" className="mb-4">
+        <ol className="breadcrumb small mb-0">
+          <li className="breadcrumb-item">
+            <Link to="/">Home</Link>
+          </li>
+          <li className="breadcrumb-item">{product.category}</li>
+          <li className="breadcrumb-item active" aria-current="page">
+            {product.name}
+          </li>
+        </ol>
+      </nav>
 
-        <div className="right-column" style={{ width: "50%" }}>
-          <div className="product-description">
-            <div style={{display:'flex',justifyContent:'space-between' }}>
-            <span style={{ fontSize: "1.2rem", fontWeight: 'lighter' }}>
-              {product.category}
-            </span>
-            <p className="release-date" style={{ marginBottom: "2rem" }}>
-              
-              <h6>Listed : <span> <i> {new Date(product.releaseDate).toLocaleDateString()}</i></span></h6>
-              {/* <i> {new Date(product.releaseDate).toLocaleDateString()}</i> */}
-            </p>
+      <div className="surface-card p-3 p-md-4 p-lg-5">
+        <div className="row g-4 g-lg-5 align-items-start">
+          <div className="col-lg-6">
+            <div className="detail-image-frame">
+              <img
+                src={product.imageUrl || unplugged}
+                alt={product.imageName || product.name}
+              />
             </div>
-            
-           
-            <h1 style={{ fontSize: "2rem", marginBottom: "0.5rem",textTransform: 'capitalize', letterSpacing:'1px' }}>
-              {product.name}
-            </h1>
-            <i style={{ marginBottom: "3rem" }}>{product.brand}</i>
-            <p style={{fontWeight:'bold',fontSize:'1rem',margin:'10px 0px 0px'}}>PRODUCT DESCRIPTION :</p>
-            <p style={{ marginBottom: "1rem" }}>{product.description}</p>
           </div>
 
-          <div className="product-price">
-            <span style={{ fontSize: "2rem", fontWeight: "bold" }}>
-              {"$" + product.price}
-            </span>
-            <button
-              className={`cart-btn ${
-                !product.productAvailable ? "disabled-btn" : ""
-              }`}
-              onClick={handlAddToCart}
-              disabled={!product.productAvailable}
-              style={{
-                padding: "1rem 2rem",
-                fontSize: "1rem",
-                backgroundColor: "#007bff",
-                color: "white",
-                border: "none",
-                borderRadius: "5px",
-                cursor: "pointer",
-                marginBottom: "1rem",
-              }}
-            >
-              {product.productAvailable ? "Add to cart" : "Out of Stock"}
-            </button>
-            <h6 style={{ marginBottom: "1rem" }}>
-              Stock Available :{" "}
-              <i style={{ color: "green", fontWeight: "bold" }}>
-                {product.stockQuantity}
-              </i>
-            </h6>
-          
-          </div>
-          <div className="update-button" style={{ display: "flex", gap: "1rem" }}>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={handleEditClick}
-              style={{
-                padding: "1rem 2rem",
-                fontSize: "1rem",
-                backgroundColor: "#007bff",
-                color: "white",
-                border: "none",
-                borderRadius: "5px",
-                cursor: "pointer",
-              }}
-            >
-              Update
-            </button>
-            {/* <UpdateProduct product={product} onUpdate={handleUpdate} /> */}
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={deleteProduct}
-              style={{
-                padding: "1rem 2rem",
-                fontSize: "1rem",
-                backgroundColor: "#dc3545",
-                color: "white",
-                border: "none",
-                borderRadius: "5px",
-                cursor: "pointer",
-              }}
-            >
-              Delete
-            </button>
+          <div className="col-lg-6 d-flex flex-column gap-3">
+            <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <span className="badge text-bg-primary-subtle text-primary-emphasis px-3 py-2 rounded-pill">
+                {product.category}
+              </span>
+              <span className="small text-body-secondary">
+                Listed{" "}
+                {product.releaseDate
+                  ? new Date(product.releaseDate).toLocaleDateString()
+                  : "N/A"}
+              </span>
+            </div>
+
+            <div>
+              <div className="text-uppercase small fw-semibold text-body-secondary mb-1">
+                {product.brand}
+              </div>
+              <h1 className="h2 fw-bold mb-0">{product.name}</h1>
+            </div>
+
+            <div className="d-flex align-items-center gap-3 flex-wrap">
+              <span className="h2 fw-bold mb-0">{formatPrice(product.price)}</span>
+              {product.productAvailable ? (
+                <span className="badge text-bg-success-subtle text-success-emphasis px-3 py-2">
+                  In Stock ({product.stockQuantity} available)
+                </span>
+              ) : (
+                <span className="badge text-bg-danger-subtle text-danger-emphasis px-3 py-2">
+                  Out of Stock
+                </span>
+              )}
+            </div>
+
+            <hr className="my-1" />
+
+            <div>
+              <h2 className="h6 text-uppercase text-body-secondary mb-2">
+                Description
+              </h2>
+              <p className="mb-0" style={{ lineHeight: 1.65 }}>
+                {product.description}
+              </p>
+            </div>
+
+            <div className="d-flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                className="btn btn-primary btn-lg px-4"
+                onClick={handleAddToCart}
+                disabled={!product.productAvailable}
+              >
+                {!product.productAvailable ? (
+                  "Out of Stock"
+                ) : addedFeedback ? (
+                  <>
+                    <i className="bi bi-check2 me-2" aria-hidden="true"></i>
+                    Added to Cart
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-bag-plus me-2" aria-hidden="true"></i>
+                    Add to Cart
+                  </>
+                )}
+              </button>
+
+              <Link to="/cart" className="btn btn-outline-secondary btn-lg">
+                View Cart
+              </Link>
+            </div>
+
+            <div className="d-flex flex-wrap gap-2 pt-3 border-top mt-2">
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm"
+                onClick={() => navigate(`/product/update/${id}`)}
+              >
+                <i className="bi bi-pencil me-1" aria-hidden="true"></i>
+                Edit Product
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-danger btn-sm"
+                onClick={deleteProduct}
+              >
+                <i className="bi bi-trash3 me-1" aria-hidden="true"></i>
+                Delete Product
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 };
 

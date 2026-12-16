@@ -1,40 +1,63 @@
-import { Modal, Button } from 'react-bootstrap';
+import { Modal, Button } from "react-bootstrap";
+import unplugged from "../assets/unplugged.png";
+import { formatPrice } from "../utils/currency";
 
-const CheckoutPopup = ({ show, handleClose, cartItems, totalPrice, handleCheckout }) => {
+const CheckoutPopup = ({
+  show,
+  handleClose,
+  cartItems,
+  totalPrice,
+  handleCheckout,
+  checkingOut = false,
+}) => {
   return (
-    <div className="checkoutPopup">
-   
-    <Modal show={show} onHide={handleClose}>
+    <Modal show={show} onHide={handleClose} centered>
       <Modal.Header closeButton>
-        <Modal.Title>Checkout</Modal.Title>
+        <Modal.Title>Confirm Order</Modal.Title>
       </Modal.Header>
       <Modal.Body>
-        <div className="checkout-items">
+        <div className="d-flex flex-column gap-3">
           {cartItems.map((item) => (
-            <div key={item.id} className="checkout-item" style={{ display: 'flex', marginBottom: '10px' }}>
-              <img src={item.imageUrl} alt={item.name} className="cart-item-image" style={{ width: '150px', marginRight: '10px' }} />
-              <div>
-                <b><p>{item.name}</p></b>
-                <p>Quantity: {item.quantity}</p>
-                <p>Price: ${item.price * item.quantity}</p>
+            <div
+              key={item.id}
+              className="d-flex align-items-center gap-3 pb-2 border-bottom"
+            >
+              <img
+                src={item.imageUrl || unplugged}
+                alt={item.name}
+                style={{
+                  width: "72px",
+                  height: "56px",
+                  objectFit: "cover",
+                  borderRadius: "8px",
+                }}
+              />
+              <div className="flex-grow-1 min-w-0">
+                <div className="fw-semibold text-truncate">{item.name}</div>
+                <div className="small text-body-secondary">
+                  Qty: {item.quantity} · {formatPrice(item.price)} each
+                </div>
+              </div>
+              <div className="fw-semibold">
+                {formatPrice(item.price * item.quantity)}
               </div>
             </div>
           ))}
-          <div >
-            <h5 style={{color:'black' , display:'flex',justifyContent:'center',fontSize:'1.3rem', fontWeight:'bold'}} >Total: ${totalPrice}</h5>
+          <div className="d-flex justify-content-between align-items-center pt-1">
+            <span className="fw-bold">Order Total</span>
+            <span className="h5 fw-bold mb-0">{formatPrice(totalPrice)}</span>
           </div>
         </div>
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="secondary" onClick={handleClose}>
+        <Button variant="secondary" onClick={handleClose} disabled={checkingOut}>
           Close
         </Button>
-        <Button variant="primary" onClick={handleCheckout}>
-          Confirm Purchase
+        <Button variant="primary" onClick={handleCheckout} disabled={checkingOut}>
+          {checkingOut ? "Processing..." : `Confirm Purchase (${formatPrice(totalPrice)})`}
         </Button>
       </Modal.Footer>
     </Modal>
-    </div>
   );
 };
 

@@ -1,8 +1,32 @@
-.dark-theme{
-    --root_background: #1f1f1f;}
-    .light-theme{
-        --root_background: white;
-    }
-:root{
-    background-color: #1f1f1f;
+:root {
+  color-scheme: light dark;
+  --surface-page: light-dark(#f6f7fb, #0f1117);
+  --surface-card: light-dark(#ffffff, #171b24);
+  --surface-elevated: light-dark(#f1f4f9, #1f2532);
+  --text-main: light-dark(#111827, #f3f4f6);
+  --text-muted: light-dark(#6b7280, #9ca3af);
+  --border-subtle: light-dark(rgba(15, 23, 42, 0.08), rgba(255, 255, 255, 0.1));
+  --brand-primary: light-dark(#2563eb, #60a5fa);
+  --brand-primary-hover: light-dark(#1d4ed8, #3b82f6);
+  --scrollbar-track: light-dark(#eef1f6, #161922);
+  --scrollbar-thumb: light-dark(#94a3b8, #475569);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  accent-color: var(--brand-primary);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+html,
+body {
+  min-block-size: 100%;
+  background-color: var(--surface-page);
+  color: var(--text-main);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }

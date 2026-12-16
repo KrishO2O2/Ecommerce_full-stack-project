@@ -1,23 +1,19 @@
 # Backlog (Out of Scope for Current Phase)
 
-Items discovered during Phase 0/1 audit that belong to later phases (to keep each phase strictly scoped):
-
-## Phase 2 — Backend Foundation
-- Replace broken `Ecommerce-Backend/src/main/resources/data1.sql` (`desc`, `available`, `quantity` column mismatch) with Flyway schema + seed migrations (`V1`, `V2`).
-- Fix `ProductService.updateProduct` ignoring the `id` path parameter and forcing `imageFile` to be re-uploaded on every update.
-- Fix `ProductController.getImageByProductId` `NullPointerException` when a product or image does not exist, and move images out of `@Lob byte[]` into `StorageService` (local disk / S3).
-- Replace hardcoded `http://localhost:8080/api` calls across `Navbar`, `Home`, `Cart`, `AddProduct`, `UpdateProduct`, and `Product` with the shared `src/axios.jsx` instance using `VITE_API_BASE_URL` and `/api/v1` prefix.
-- Fix lowercase category mismatch in `UpdateProduct.jsx` (`"laptop"` vs `"Laptop"` in `Navbar`/`AddProduct`/`Home`).
-- Standardize currency display (`₹` vs `$`) across `Home`, `Product`, `Cart`, and `CheckoutPopup`.
-- Replace external LinkedIn link on navbar brand `HiTeckKart` with `/` and fix `App.css` broken CSS entities (`&quot;delete-icn.svg&amp;quot;`, `twitter-heart.png`, conflicting `.container` rule).
-- Revoke `URL.createObjectURL` blobs on unmount (or switch directly to `product.imageUrl` served by `/api/v1/products/{id}/image`).
-- Remove unused frontend packages (`history`, `react-icons`, `sass`) once verified unused across later phases.
+Items discovered during audit/implementation that belong to later phases (to keep each phase strictly scoped):
 
 ## Phase 3 — Auth & Security
-- Convert `<a href>` links in `Navbar.jsx` to React Router `<Link>` so in-memory JWT access tokens are preserved during navigation.
-- Debounce navbar search input and cancel stale requests via `AbortController`.
+- Protect `POST/PUT/DELETE /api/v1/products/**` behind `ROLE_ADMIN` and add login/register/refresh-cookie flow.
+- Rate-limit login attempts with Bucket4j (`429 Too Many Requests`).
+- Clear `input`/dropdown state nicely on outside-click in `Navbar.jsx` and move Add/Update/Delete controls to protected admin views.
 
 ## Phase 4 — Cart & Orders
-- Fix `Cart.jsx` quantity `+`/`-` not syncing to `AppContext`/`localStorage` (and migrate logged-in cart to server-side `/api/v1/cart`).
-- Replace destructive `Cart.jsx` `handleCheckout` (`PUT /api/product/{id}`) with `POST /api/v1/orders/checkout` + `Idempotency-Key`.
-- Fix `Product.jsx` `removeFromCart(id)` string vs number mismatch on delete.
+- Sync `Cart.jsx` quantity `+`/`-` back to `AppContext`/`localStorage` and migrate authenticated cart to server-side `/api/v1/cart` with guest cart merge on login.
+- Replace temporary `Cart.jsx` `PUT /products/{id}` checkout with transactional `POST /api/v1/orders/checkout` + `Idempotency-Key` + atomic conditional stock decrement.
+
+## Completed from Backlog (Phase 2)
+- Replaced broken `data1.sql` with Flyway `V1` + `V2` migrations and `pg_trgm` search indexes.
+- Fixed `ProductService.updateProduct` ignoring `id` and made `imageFile` optional on update.
+- Fixed `ProductController.getImageByProductId` NPE and moved product images from `@Lob byte[]` into `StorageService` (local disk + S3).
+- Unified frontend API calls on `src/axios.jsx` (`/api/v1` via `VITE_API_BASE_URL`), debounced navbar search with `AbortController`, eliminated 1+N image blob fetches via `imageUrl`, fixed `Product.jsx` `removeFromCart(Number(id))`, fixed `UpdateProduct.jsx` lowercase categories, unified `$` currency, replaced external LinkedIn brand link with `/`, and fixed broken `App.css` URL references.
+- Removed unused frontend packages (`history`, `react-icons`, `sass` in Phase 1).

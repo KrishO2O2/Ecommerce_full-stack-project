@@ -27,3 +27,37 @@ This document records non-obvious technical and architectural decisions made whi
 - **Alternatives Rejected:**
   - *Migrate from `react-router-dom` to `react-router` v8:* Requires rewriting router imports across components immediately; conservative `7.x` keeps existing imports working cleanly.
   - *Stay on `react-bootstrap` 2.x with `--legacy-peer-deps`:* Masks peer dependency incompatibilities with React 19 ref/element internals.
+
+---
+
+## ADR-004: PostgreSQL + Flyway (`ddl-auto=validate`) with `pg_trgm` GIN Indexes
+- **Phase:** Phase 2 (Backend Foundation)
+- **Decision:** Replace embedded H2 and `ddl-auto=update` with PostgreSQL 17 (via `docker-compose.dev.yml`) and Flyway versioned migrations (`V1`, `V2`), setting `spring.jpa.hibernate.ddl-auto=validate` and adding B-tree indexes (`category`, `brand`, `price`, `(product_available, created_at DESC)`) plus `pg_trgm` GIN indexes on `LOWER(name|description|brand|category)`.
+- **Why:** Standard B-tree indexes do not accelerate leading-wildcard `LIKE '%keyword%'` substring queries; PostgreSQL `pg_trgm` trigram GIN indexes optimize case-insensitive keyword search without needing a separate search engine yet. `ddl-auto=validate` guarantees JPA entities never drift from Flyway schemas.
+- **Alternatives Rejected:**
+  - *Keep `ddl-auto=update`:* Unsafe for production; silently mutates schemas without rollback/audit history.
+  - *Full-text `tsvector` only:* Misses partial substring matches (e.g., `"Book"` matching `"MacBook"`).
+  - *Elasticsearch / OpenSearch now:* Operational overhead unnecessary at portfolio catalog scale.
+
+## ADR-005: Move Product Images Out of DB `@Lob` Behind `StorageService` (Local + S3)
+- **Phase:** Phase 2 (Backend Foundation)
+- **Decision:** Replace `@Lob byte[] imageDate` in `products` with `image_key`, `image_name`, `image_type` metadata and a `StorageService` interface implemented by `LocalStorageService` (dev default) and `S3StorageService` (AWS S3 / MinIO via AWS SDK v2), paired with magic-byte file validation (`ImageValidator`).
+- **Why:** Storing binary images in SQL rows bloats backups, RAM, and list JSON payloads. Magic-byte validation prevents stored XSS via disguised `text/html` or `image/svg+xml` uploads even if the client spoofs the `Content-Type` header.
+- **Alternatives Rejected:**
+  - *Keep `@Lob byte[]` in PostgreSQL:* Couples database scaling to static media size and hurts query I/O.
+  - *Trust `MultipartFile.getContentType()` or file extension:* Trivially bypassed by attackers.
+
+## ADR-006: DTO Boundaries, RFC 9457 `ProblemDetail`, and `PageResponse<T>`
+- **Phase:** Phase 2 (Backend Foundation)
+- **Decision:** Introduce Java `record` DTOs (`ProductRequest`, `ProductResponse`, `PageResponse<T>`) with Jakarta Bean Validation, a `@RestControllerAdvice` returning RFC 9457 `ProblemDetail`, and `JpaSpecificationExecutor` with a `sortBy` field whitelist and `size` capped at `50`.
+- **Why:** Never exposes JPA entities, prevents mass-assignment or unbounded `findAll()` OOM queries, avoids Spring's unstable `PageImpl` JSON structure warning, and gives clients standardized structured error responses without leaking stack traces or `e.getMessage()`.
+- **Alternatives Rejected:**
+  - *MapStruct code generator:* Adds compile-time dependency/processor complexity where a direct helper mapping 13 fields is clearer and zero-overhead.
+  - *Expose Spring `Page<Product>` directly:* Leaks Spring internals and triggers Spring Data serialization stability warnings.
+
+## ADR-007: Eliminate Frontend `1+N` Image Fetch via `imageUrl` and Normalize Category/Currency
+- **Phase:** Phase 2 (Backend Foundation)
+- **Decision:** Include `imageUrl` in `ProductResponse` (pointing to `/api/v1/products/{id}/image` with `Cache-Control: max-age=86400`), switch `Home`/`Product`/`Cart`/`UpdateProduct` to render `<img src={product.imageUrl} />` directly, unify frontend API calls on `src/axios.jsx` (`/api/v1`), standardize currency on INR (`en-IN`, `₹`) across all views and seed prices (`V4`), fix `UpdateProduct` lowercase categories, and make `imageFile` optional on `PUT`.
+- **Why:** Eliminates `N` redundant Axios blob fetches and `URL.createObjectURL` memory leaks on every catalog load, restores consistent category filtering/editing, and fixes the Phase 0 bug where `PUT /api/product/{id}` ignored `{id}` and broke `imageType`.
+- **Alternatives Rejected:**
+  - *Continue fetching blobs via Axios:* Necessary only if images required `Authorization` headers; public catalog images benefit from native browser caching and `loading="lazy"`.

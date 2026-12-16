@@ -1,228 +1,285 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import AppContext from "../Context/Context";
-import axios from "axios";
+import API from "../axios";
+import unplugged from "../assets/unplugged.png";
+import { formatPrice } from "../utils/currency";
 
-const Navbar = ({ onSelectCategory }) => {
+const CATEGORIES = [
+  "Laptop",
+  "Headphone",
+  "Mobile",
+  "Electronics",
+  "Toys",
+  "Fashion",
+];
+
+const applyThemeToDocument = (themeName) => {
+  const bsTheme = themeName === "dark-theme" ? "dark" : "light";
+  document.documentElement.setAttribute("data-bs-theme", bsTheme);
+  document.body.className = themeName;
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute("content", bsTheme);
+  }
+};
+
+const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
   const getInitialTheme = () => {
     const storedTheme = localStorage.getItem("theme");
-    return storedTheme ? storedTheme : "light-theme";
+    if (storedTheme === "dark-theme" || storedTheme === "light-theme") {
+      return storedTheme;
+    }
+    const prefersDark =
+      window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return prefersDark ? "dark-theme" : "light-theme";
   };
+
   const { cart } = useContext(AppContext);
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const navigate = useNavigate();
 
-  const [theme, setTheme] = useState(getInitialTheme());
+  const [theme, setTheme] = useState(getInitialTheme);
   const [input, setInput] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [noResults, setNoResults] = useState(false);
   const [showSearchResults, setShowSearchResults] = useState(false);
+  const searchWrapRef = useRef(null);
 
   useEffect(() => {
-    let ignore = false;
-    const loadInitial = async () => {
-      try {
-        const response = await axios.get("http://localhost:8080/api/products");
-        if (!ignore) {
-          setSearchResults(response.data);
-          console.log(response.data);
-        }
-      } catch (error) {
-        console.error("Error fetching data:", error);
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(event.target)) {
+        setShowSearchResults(false);
       }
     };
-    loadInitial();
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setShowSearchResults(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      ignore = true;
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
 
-  const handleChange = async (value) => {
-    setInput(value);
-    if (value.length >= 1) {
-      setShowSearchResults(true)
-    try {
-      const response = await axios.get(
-        `http://localhost:8080/api/products/search?keyword=${value}`
-      );
-      setSearchResults(response.data);
-      setNoResults(response.data.length === 0);
-      console.log(response.data);
-    } catch (error) {
-      console.error("Error searching:", error);
+  useEffect(() => {
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return;
     }
-    } else {
+
+    const controller = new AbortController();
+    const timerId = setTimeout(async () => {
+      try {
+        setShowSearchResults(true);
+        const response = await API.get("/products", {
+          params: { keyword: trimmed, size: 6 },
+          signal: controller.signal,
+        });
+        const items = response.data?.content || [];
+        setSearchResults(items);
+        setNoResults(items.length === 0);
+      } catch (error) {
+        if (error.name !== "CanceledError" && error.code !== "ERR_CANCELED") {
+          console.error("Error searching:", error);
+        }
+      }
+    }, 220);
+
+    return () => {
+      clearTimeout(timerId);
+      controller.abort();
+    };
+  }, [input]);
+
+  const handleSearchInputChange = (value) => {
+    setInput(value);
+    if (!value.trim()) {
       setShowSearchResults(false);
       setSearchResults([]);
       setNoResults(false);
     }
   };
 
-  
-  // const handleChange = async (value) => {
-  //   setInput(value);
-  //   if (value.length >= 1) {
-  //     setShowSearchResults(true);
-  //     try {
-  //       let response;
-  //       if (!isNaN(value)) {
-  //         // Input is a number, search by ID
-  //         response = await axios.get(`http://localhost:8080/api/products/search?id=${value}`);
-  //       } else {
-  //         // Input is not a number, search by keyword
-  //         response = await axios.get(`http://localhost:8080/api/products/search?keyword=${value}`);
-  //       }
-
-  //       const results = response.data;
-  //       setSearchResults(results);
-  //       setNoResults(results.length === 0);
-  //       console.log(results);
-  //     } catch (error) {
-  //       console.error("Error searching:", error.response ? error.response.data : error.message);
-  //     }
-  //   } else {
-  //     setShowSearchResults(false);
-  //     setSearchResults([]);
-  //     setNoResults(false);
-  //   }
-  // };
-
   const handleCategorySelect = (category) => {
     onSelectCategory(category);
+    navigate("/");
   };
+
   const toggleTheme = () => {
     const newTheme = theme === "dark-theme" ? "light-theme" : "dark-theme";
     setTheme(newTheme);
     localStorage.setItem("theme", newTheme);
   };
 
-  useEffect(() => {
-    document.body.className = theme;
-  }, [theme]);
+  const isDark = theme === "dark-theme";
 
-  const categories = [
-    "Laptop",
-    "Headphone",
-    "Mobile",
-    "Electronics",
-    "Toys",
-    "Fashion",
-  ];
   return (
-    <>
-      <header>
-        <nav className="navbar navbar-expand-lg fixed-top">
-          <div className="container-fluid">
-            <a className="navbar-brand" href="https://www.linkedin.com/in/harish-kumar-gatti-663066249/">
-              HiTeckKart
-            </a>
-            <button
-              className="navbar-toggler"
-              type="button"
-              data-bs-toggle="collapse"
-              data-bs-target="#navbarSupportedContent"
-              aria-controls="navbarSupportedContent"
-              aria-expanded="false"
-              aria-label="Toggle navigation"
-            >
-              <span className="navbar-toggler-icon"></span>
-            </button>
-            <div
-              className="collapse navbar-collapse"
-              id="navbarSupportedContent"
-            >
-              <ul className="navbar-nav me-auto mb-2 mb-lg-0">
-                <li className="nav-item">
-                  <a className="nav-link active" aria-current="page" href="/">
-                    Home
-                  </a>
-                </li>
-                <li className="nav-item">
-                  <a className="nav-link" href="/add_product">
-                    Add Product
-                  </a>
-                </li>
+    <header className="sticky-top">
+      <nav className="navbar navbar-expand-lg site-navbar py-2" aria-label="Primary">
+        <div className="container">
+          <Link
+            className="site-brand me-4"
+            to="/"
+            onClick={() => onSelectCategory("")}
+          >
+            <span className="site-brand__icon" aria-hidden="true">
+              <i className="bi bi-bag-check-fill"></i>
+            </span>
+            <span>HiTeckKart</span>
+          </Link>
 
-                <li className="nav-item dropdown">
-                  <a
-                    className="nav-link dropdown-toggle"
-                    href="/"
-                    role="button"
-                    data-bs-toggle="dropdown"
-                    aria-expanded="false"
-                  >
-                    Categories
-                  </a>
+          <button
+            className="navbar-toggler"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#navbarSupportedContent"
+            aria-controls="navbarSupportedContent"
+            aria-expanded="false"
+            aria-label="Toggle navigation"
+          >
+            <span className="navbar-toggler-icon"></span>
+          </button>
 
-                  <ul className="dropdown-menu">
-                    {categories.map((category) => (
-                      <li key={category}>
-                        <button
-                          className="dropdown-item"
-                          onClick={() => handleCategorySelect(category)}
-                        >
-                          {category}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
+          <div className="collapse navbar-collapse" id="navbarSupportedContent">
+            <ul className="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1">
+              <li className="nav-item">
+                <NavLink
+                  className="nav-link"
+                  to="/"
+                  end
+                  onClick={() => onSelectCategory("")}
+                >
+                  Home
+                </NavLink>
+              </li>
+              <li className="nav-item">
+                <NavLink className="nav-link" to="/add_product">
+                  Add Product
+                </NavLink>
+              </li>
+              <li className="nav-item dropdown">
+                <a
+                  className="nav-link dropdown-toggle"
+                  href="/"
+                  role="button"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  {selectedCategory ? `Category: ${selectedCategory}` : "Categories"}
+                </a>
+                <ul className="dropdown-menu">
+                  <li>
+                    <button
+                      type="button"
+                      className={`dropdown-item ${selectedCategory === "" ? "active" : ""}`}
+                      onClick={() => handleCategorySelect("")}
+                    >
+                      All Categories
+                    </button>
+                  </li>
+                  {CATEGORIES.map((category) => (
+                    <li key={category}>
+                      <button
+                        type="button"
+                        className={`dropdown-item ${selectedCategory === category ? "active" : ""}`}
+                        onClick={() => handleCategorySelect(category)}
+                      >
+                        {category}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            </ul>
 
-                <li className="nav-item"></li>
-              </ul>
-              <button className="theme-btn" onClick={() => toggleTheme()}>
-                {theme === "dark-theme" ? (
-                  <i className="bi bi-moon-fill"></i>
-                ) : (
-                  <i className="bi bi-sun-fill"></i>
-                )}
-              </button>
-              <div className="d-flex align-items-center cart">
-              <a href="/cart" className="nav-link text-dark cart-icon-wrap">
-                <i className="bi bi-cart" style={{ fontSize: "1.3rem" }}></i>
-                <span>Cart</span>
-                {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
-              </a>
-                {/* <form className="d-flex" role="search" onSubmit={handleSearch} id="searchForm"> */}
-                <input
-                  className="form-control me-2"
-                  type="search"
-                  placeholder="Search"
-                  aria-label="Search"
-                  value={input}
-                  onChange={(e) => handleChange(e.target.value)}
-                />
+            <div className="d-flex align-items-center gap-2 flex-wrap flex-lg-nowrap mt-2 mt-lg-0">
+              <search ref={searchWrapRef} className="nav-search-wrap">
+                <div className="input-group input-group-sm">
+                  <span className="input-group-text">
+                    <i className="bi bi-search" aria-hidden="true"></i>
+                  </span>
+                  <input
+                    className="form-control"
+                    type="search"
+                    placeholder="Search products..."
+                    aria-label="Search products"
+                    value={input}
+                    onFocus={() => {
+                      if (input.trim()) setShowSearchResults(true);
+                    }}
+                    onChange={(e) => handleSearchInputChange(e.target.value)}
+                  />
+                </div>
+
                 {showSearchResults && (
-                  <ul className="list-group">
-                    {searchResults.length > 0 ? (  
-                        searchResults.map((result) => (
-                          <li key={result.id} className="list-group-item">
-                            <a href={`/product/${result.id}`} className="search-result-link">
-                            <span>{result.name}</span>
-                            </a>
-                          </li>
-                        ))
+                  <div className="nav-search-dropdown" role="region" aria-label="Search results">
+                    {searchResults.length > 0 ? (
+                      searchResults.map((result) => (
+                        <Link
+                          key={result.id}
+                          to={`/product/${result.id}`}
+                          className="nav-search-item"
+                          onClick={() => {
+                            setShowSearchResults(false);
+                            setInput("");
+                          }}
+                        >
+                          <img
+                            src={result.imageUrl || unplugged}
+                            alt=""
+                            className="nav-search-thumb"
+                          />
+                          <div className="flex-grow-1 min-w-0">
+                            <div className="fw-semibold text-truncate small">
+                              {result.name}
+                            </div>
+                            <div className="text-body-secondary small">
+                              {result.brand} · {formatPrice(result.price)}
+                            </div>
+                          </div>
+                        </Link>
+                      ))
                     ) : (
                       noResults && (
-                        <p className="no-results-message">
-                          No Prouduct with such Name
-                        </p>
+                        <div className="p-3 text-center text-body-secondary small">
+                          No products matching "{input.trim()}"
+                        </div>
                       )
                     )}
-                  </ul>
+                  </div>
                 )}
-                {/* <button
-                  className="btn btn-outline-success"
-                  onClick={handleSearch}
-                >
-                  Search Products
-                </button> */}
-                {/* </form> */}
-                <div />
-              </div>
+              </search>
+
+              <button
+                type="button"
+                className="theme-toggle-btn"
+                onClick={toggleTheme}
+                aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+                title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              >
+                <i className={isDark ? "bi bi-moon-stars-fill" : "bi bi-sun-fill"} aria-hidden="true"></i>
+              </button>
+
+              <Link to="/cart" className="nav-cart-btn">
+                <i className="bi bi-bag" aria-hidden="true"></i>
+                <span>Cart</span>
+                {cartCount > 0 && <span className="nav-cart-badge">{cartCount}</span>}
+              </Link>
             </div>
           </div>
-        </nav>
-      </header>
-    </>
+        </div>
+      </nav>
+    </header>
   );
 };
 
