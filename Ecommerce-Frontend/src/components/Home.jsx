@@ -15,7 +15,8 @@ const CATEGORIES = [
 ];
 
 const Home = ({ selectedCategory, onSelectCategory }) => {
-  const { data, pageInfo, isError, addToCart, refreshData } = useContext(AppContext);
+  const { data, pageInfo, isError, cartError, clearCartError, addToCart, refreshData } =
+    useContext(AppContext);
   const [sortOption, setSortOption] = useState("id:asc");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [recentlyAddedId, setRecentlyAddedId] = useState(null);
@@ -36,14 +37,16 @@ const Home = ({ selectedCategory, onSelectCategory }) => {
     });
   }, [refreshData, selectedCategory, inStockOnly, currentPage, sortOption]);
 
-  const handleAddToCart = (e, product) => {
+  const handleAddToCart = async (e, product) => {
     e.preventDefault();
     e.stopPropagation();
-    addToCart(product);
-    setRecentlyAddedId(product.id);
-    setTimeout(() => {
-      setRecentlyAddedId((prev) => (prev === product.id ? null : prev));
-    }, 900);
+    const added = await addToCart(product);
+    if (added) {
+      setRecentlyAddedId(product.id);
+      setTimeout(() => {
+        setRecentlyAddedId((prev) => (prev === product.id ? null : prev));
+      }, 900);
+    }
   };
 
   if (isError) {
@@ -72,6 +75,17 @@ const Home = ({ selectedCategory, onSelectCategory }) => {
 
   return (
     <div className="container py-4">
+      {cartError && (
+        <div className="alert alert-warning d-flex justify-content-between align-items-center mb-3" role="alert">
+          <span>{cartError}</span>
+          <button
+            type="button"
+            className="btn-close btn-sm"
+            aria-label="Dismiss cart alert"
+            onClick={clearCartError}
+          ></button>
+        </div>
+      )}
       <div className="catalog-toolbar">
         <div className="d-flex flex-wrap justify-content-between align-items-end gap-3">
           <div>

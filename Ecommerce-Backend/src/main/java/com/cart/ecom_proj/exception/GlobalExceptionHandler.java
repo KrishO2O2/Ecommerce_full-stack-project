@@ -137,6 +137,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(problem);
     }
 
+    @ExceptionHandler(InsufficientStockException.class)
+    public ProblemDetail handleInsufficientStock(InsufficientStockException ex) {
+        return createProblem(
+                HttpStatus.CONFLICT,
+                "Insufficient Stock",
+                ex.getMessage(),
+                "https://api.ecommerce.local/errors/insufficient-stock");
+    }
+
     @ExceptionHandler({ConflictException.class, DataIntegrityViolationException.class})
     public ProblemDetail handleConflict(RuntimeException ex) {
         String message = ex instanceof ConflictException
