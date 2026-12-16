@@ -178,14 +178,17 @@ public class ProductService {
         }
     }
 
-    private ProductResponse toResponse(Product product) {
-        String imageUrl = null;
-        if (product.getImageKey() != null && !product.getImageKey().isBlank()) {
-            String path = "/api/v1/products/" + product.getId() + "/image";
-            imageUrl = RequestContextHolder.getRequestAttributes() != null
-                    ? ServletUriComponentsBuilder.fromCurrentContextPath().path(path).toUriString()
-                    : path;
+    public static String resolveImageUrl(Product product) {
+        if (product == null || product.getImageKey() == null || product.getImageKey().isBlank()) {
+            return null;
         }
+        String path = "/api/v1/products/" + product.getId() + "/image";
+        return RequestContextHolder.getRequestAttributes() != null
+                ? ServletUriComponentsBuilder.fromCurrentContextPath().path(path).toUriString()
+                : path;
+    }
+
+    private ProductResponse toResponse(Product product) {
         return new ProductResponse(
                 product.getId(),
                 product.getName(),
@@ -197,7 +200,7 @@ public class ProductService {
                 product.isProductAvailable(),
                 product.getStockQuantity(),
                 product.getImageName(),
-                imageUrl,
+                resolveImageUrl(product),
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );
