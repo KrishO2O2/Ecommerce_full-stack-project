@@ -5,10 +5,10 @@ const AppContext = createContext({
   data: [],
   isError: "",
   cart: [],
-  addToCart: (product) => {},
-  removeFromCart: (productId) => {},
-  refreshData:() =>{},
-  updateStockQuantity: (productId, newQuantity) =>{}
+  addToCart: (_product) => {},
+  removeFromCart: (_productId) => {},
+  refreshData: () => {},
+  updateStockQuantity: (_productId, _newQuantity) => {}
   
 });
 
@@ -57,7 +57,23 @@ export const AppProvider = ({ children }) => {
   }
   
   useEffect(() => {
-    refreshData();
+    let ignore = false;
+    const loadProducts = async () => {
+      try {
+        const response = await axios.get("/products");
+        if (!ignore) {
+          setData(response.data);
+        }
+      } catch (error) {
+        if (!ignore) {
+          setIsError(error.message);
+        }
+      }
+    };
+    loadProducts();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   useEffect(() => {
