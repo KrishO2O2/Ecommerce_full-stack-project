@@ -92,3 +92,33 @@ This document records non-obvious technical and architectural decisions made whi
 - **Alternatives Rejected:**
   - *Redis-backed distributed rate limiting in Phase 3:* Deferred to multi-instance deployment in `docs/BACKLOG.md` to keep local dev topology minimal (`PostgreSQL` + backend + frontend).
   - *Username-only account lockout:* Allows distributed password spraying across many accounts and enables denial-of-service lockouts of legitimate users.
+
+## ADR-012: Atomic Conditional SQL `UPDATE` (Deadlock-Ordered) vs `@Version` Optimistic Retry for Stock Decrement
+- **Phase:** Phase 4 (Cart and Orders)
+- **Decision:** Decrement inventory inside checkout transactions using a single atomic conditional `UPDATE` in [`ProductRepo.java`](file:///Users/krish/Ecommerce_Project/Ecommerce-Backend/src/main/java/com/cart/ecom_proj/repo/ProductRepo.java) (`WHERE p.id = :productId AND p.productAvailable = true AND p.stockQuantity >= :qty`), executed strictly in ascending `productId` order (`TreeMap<Long, Integer>`). Order cancellation similarly restores stock with an atomic `UPDATE` sorted by `productId ASC`.
+- **Why:** Under PostgreSQL `READ COMMITTED`, an `UPDATE` acquires a row-level lock and re-evaluates its `WHERE` predicate against the latest committed row version. Only buyers whose quantity fits remaining inventory update 1 row; losing concurrent threads get `0` updated rows and cleanly roll back with `InsufficientStockException` (`409 Conflict`). Sorting by `productId ASC` imposes a total lock ordering across multi-item checkouts and cancellations, eliminating cross-transaction deadlocks.
+- **Alternatives Rejected:**
+  - *Optimistic locking (`@Version`) with application-level retry loops:* Causes retry storms when many requests contend on a popular SKU, increases tail latency, and still requires explicit bounded retry/backoff logic.
+  - *Pessimistic `SELECT ... FOR UPDATE` roundtrips:* Adds an extra SQL statement per SKU compared to combining guard + decrement in one atomic `UPDATE`.
+
+## ADR-013: DB-Unique `Idempotency-Key` with SHA-256 `request_hash` & `TransactionOperations` Boundary
+- **Phase:** Phase 4 (Cart and Orders)
+- **Decision:** Require `Idempotency-Key` on `POST /api/v1/orders/checkout`, enforce `UNIQUE (user_id, idempotency_key)` in PostgreSQL (`orders`), hash canonical sorted `(productId, quantity)` pairs into `request_hash`, and wrap checkout execution in `TransactionOperations.execute(...)` inside [`OrderService.java`](file:///Users/krish/Ecommerce_Project/Ecommerce-Backend/src/main/java/com/cart/ecom_proj/service/OrderService.java) so a concurrent unique-constraint race (`DataIntegrityViolationException`) is caught outside the aborted transaction and resolved by reading the committed winner.
+- **Why:** Calling `findWithDetailsByUserIdAndIdempotencyKey` alone leaves a race window between concurrent duplicate requests; catching `DataIntegrityViolationException` inside `@Transactional` would leave Hibernate/Spring marking the transaction rollback-only (`UnexpectedRollbackException`). Running the transaction boundary via `TransactionOperations` lets `OrderService` safely fetch and return the winning order (`200 OK`) when `request_hash` matches, or throw `409 Conflict` when reused with a different cart/payload.
+- **Alternatives Rejected:**
+  - *Separate Redis idempotency cache:* Adds non-transactional cache-vs-DB consistency edge cases; storing `(user_id, idempotency_key)` on `orders` participates atomically in the checkout transaction.
+
+## ADR-014: Two-Query SQL Pagination (`findIdPage*` + `findAllWithDetailsByIdIn`) for Order Collections
+- **Phase:** Phase 4 (Cart and Orders)
+- **Decision:** Paginate order IDs first via SQL (`findIdPageByUserId` / `findIdPageByStatus` in [`OrderRepo.java`](file:///Users/krish/Ecommerce_Project/Ecommerce-Backend/src/main/java/com/cart/ecom_proj/repo/OrderRepo.java)), then hydrate `user`, `items`, and `items.product` in one query using `@EntityGraph` (`findAllWithDetailsByIdIn`) and reassemble in page order.
+- **Why:** Applying `@EntityGraph` over a `@OneToMany` collection directly on a `Pageable` query forces Hibernate to paginate in memory (`HHH90003004`), loading the entire table. Fetching the ID page first keeps SQL `LIMIT`/`OFFSET` pushdown intact while avoiding `N+1` queries.
+- **Alternatives Rejected:**
+  - *Direct `Page<Order>` with `@EntityGraph(attributePaths = "items")`:* Triggers in-memory collection pagination (`HHH90003004`).
+  - *Batch-size lazy loading alone:* Still executes multiple follow-up queries per page slice and relies on implicit session behavior.
+
+## ADR-015: Testcontainers `2.0.5` Coordinate Alignment on Spring Boot `4.2.0`
+- **Phase:** Phase 4 (Cart and Orders)
+- **Decision:** Use Spring Boot `4.2.0` BOM-managed Testcontainers `2.0.5` coordinates (`org.testcontainers:testcontainers-junit-jupiter` and `org.testcontainers:testcontainers-postgresql`, plus `org.springframework.boot:spring-boot-testcontainers`) for [`ConcurrentCheckoutIntegrationTest.java`](file:///Users/krish/Ecommerce_Project/Ecommerce-Backend/src/test/java/com/cart/ecom_proj/ConcurrentCheckoutIntegrationTest.java).
+- **Why:** Testcontainers 2.x (bundled in Spring Boot 4.2.0's BOM) renamed `junit-jupiter` / `postgresql` artifacts to `testcontainers-junit-jupiter` / `testcontainers-postgresql` and promotes `org.testcontainers.postgresql.PostgreSQLContainer`. Aligning with the BOM keeps versions unified with `@ServiceConnection`.
+- **Alternatives Rejected:**
+  - *Pinning Testcontainers 1.x coordinates manually:* Introduces transitive version skew against Spring Boot `4.2.0`'s managed `testcontainers-bom`.
