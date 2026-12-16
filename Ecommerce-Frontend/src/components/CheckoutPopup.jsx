@@ -9,13 +9,19 @@ const CheckoutPopup = ({
   totalPrice,
   handleCheckout,
   checkingOut = false,
+  errorMessage = "",
 }) => {
   return (
     <Modal show={show} onHide={handleClose} centered>
-      <Modal.Header closeButton>
+      <Modal.Header closeButton={!checkingOut}>
         <Modal.Title>Confirm Order</Modal.Title>
       </Modal.Header>
       <Modal.Body>
+        {errorMessage && (
+          <div className="alert alert-danger small" role="alert">
+            {errorMessage}
+          </div>
+        )}
         <div className="d-flex flex-column gap-3">
           {cartItems.map((item) => (
             <div
@@ -39,7 +45,7 @@ const CheckoutPopup = ({
                 </div>
               </div>
               <div className="fw-semibold">
-                {formatPrice(item.price * item.quantity)}
+                {formatPrice(Number(item.price) * item.quantity)}
               </div>
             </div>
           ))}
@@ -54,7 +60,7 @@ const CheckoutPopup = ({
           Close
         </Button>
         <Button variant="primary" onClick={handleCheckout} disabled={checkingOut}>
-          {checkingOut ? "Processing..." : `Confirm Purchase (${formatPrice(totalPrice)})`}
+          {checkingOut ? "Placing Order..." : `Place Order (${formatPrice(totalPrice)})`}
         </Button>
       </Modal.Footer>
     </Modal>

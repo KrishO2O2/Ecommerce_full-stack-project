@@ -8,7 +8,8 @@ import { formatPrice } from "../utils/currency";
 
 const Product = () => {
   const { id } = useParams();
-  const { addToCart, removeFromCart, refreshData } = useContext(AppContext);
+  const { addToCart, removeFromCart, refreshData, cartError, clearCartError } =
+    useContext(AppContext);
   const { isAdmin } = useAuth();
   const [product, setProduct] = useState(null);
   const [error, setError] = useState("");
@@ -53,10 +54,12 @@ const Product = () => {
     }
   };
 
-  const handleAddToCart = () => {
-    addToCart(product);
-    setAddedFeedback(true);
-    setTimeout(() => setAddedFeedback(false), 1200);
+  const handleAddToCart = async () => {
+    const added = await addToCart(product);
+    if (added) {
+      setAddedFeedback(true);
+      setTimeout(() => setAddedFeedback(false), 1200);
+    }
   };
 
   if (error) {
@@ -153,6 +156,17 @@ const Product = () => {
             </div>
 
             <div className="d-flex flex-wrap gap-2 pt-2">
+              {cartError && (
+                <div className="alert alert-warning w-100 py-2 small d-flex justify-content-between align-items-center mb-2" role="alert">
+                  <span>{cartError}</span>
+                  <button
+                    type="button"
+                    className="btn-close btn-sm"
+                    aria-label="Dismiss cart alert"
+                    onClick={clearCartError}
+                  ></button>
+                </div>
+              )}
               <button
                 type="button"
                 className="btn btn-primary btn-lg px-4"

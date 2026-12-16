@@ -202,11 +202,36 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
                   ))}
                 </ul>
               </li>
-              {isAdmin && (
+              {isAuthenticated && (
                 <li className="nav-item">
-                  <NavLink className="nav-link" to="/admin/products">
-                    Admin
+                  <NavLink className="nav-link" to="/orders">
+                    Orders
                   </NavLink>
+                </li>
+              )}
+              {isAdmin && (
+                <li className="nav-item dropdown">
+                  <a
+                    className="nav-link dropdown-toggle"
+                    href="#admin-menu"
+                    role="button"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >
+                    Admin
+                  </a>
+                  <ul className="dropdown-menu">
+                    <li>
+                      <Link className="dropdown-item" to="/admin/products">
+                        Manage Products
+                      </Link>
+                    </li>
+                    <li>
+                      <Link className="dropdown-item" to="/admin/orders">
+                        Manage Orders
+                      </Link>
+                    </li>
+                  </ul>
                 </li>
               )}
             </ul>
@@ -304,12 +329,24 @@ const Navbar = ({ selectedCategory = "", onSelectCategory }) => {
                       {user.email}
                     </li>
                     <li><hr className="dropdown-divider" /></li>
+                    <li>
+                      <Link className="dropdown-item" to="/orders">
+                        My Orders
+                      </Link>
+                    </li>
                     {isAdmin && (
-                      <li>
-                        <Link className="dropdown-item" to="/admin/products">
-                          Manage Products
-                        </Link>
-                      </li>
+                      <>
+                        <li>
+                          <Link className="dropdown-item" to="/admin/products">
+                            Manage Products
+                          </Link>
+                        </li>
+                        <li>
+                          <Link className="dropdown-item" to="/admin/orders">
+                            Manage Orders
+                          </Link>
+                        </li>
+                      </>
                     )}
                     <li>
                       <button

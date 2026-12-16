@@ -6,125 +6,147 @@ import API from "../axios";
 import CheckoutPopup from "./CheckoutPopup";
 import unplugged from "../assets/unplugged.png";
 import { formatPrice } from "../utils/currency";
+import { formatProblemMessage } from "../utils/problemDetail";
+
+const generateIdempotencyKey = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const Cart = () => {
-  const { cart, removeFromCart, clearCart } = useContext(AppContext);
-  const { isAuthenticated, isAdmin } = useAuth();
+  const {
+    cart,
+    cartError,
+    clearCartError,
+    updateCartQuantity,
+    removeFromCart,
+    syncCartAfterCheckout,
+    refreshData,
+  } = useContext(AppContext);
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const [fetchedItems, setFetchedItems] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const [checkingOut, setCheckingOut] = useState(false);
 
-  const cartItems = cart.length === 0 ? [] : fetchedItems;
+  const [guestLiveMap, setGuestLiveMap] = useState({});
+  const [showModal, setShowModal] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+
+  useEffect(() => {
+    clearCartError();
+  }, [clearCartError]);
+
+  // For unauthenticated guest carts persisted in localStorage, verify live price/stock from API.
+  useEffect(() => {
+    if (isAuthenticated || cart.length === 0) {
+      return;
+    }
+    let ignore = false;
+    (async () => {
+      const entries = await Promise.all(
+        cart.map(async (item) => {
+          try {
+            const res = await API.get(`/products/${item.id}`);
+            return [item.id, res.data];
+          } catch {
+            return null;
+          }
+        })
+      );
+      if (!ignore) {
+        const nextMap = {};
+        for (const entry of entries) {
+          if (entry) {
+            nextMap[entry[0]] = entry[1];
+          }
+        }
+        setGuestLiveMap(nextMap);
+      }
+    })();
+
+    return () => {
+      ignore = true;
+    };
+  }, [isAuthenticated, cart]);
+
+  const cartItems = isAuthenticated
+    ? cart
+    : cart.map((item) => {
+        const live = guestLiveMap[item.id];
+        return live
+          ? {
+              ...item,
+              name: live.name,
+              brand: live.brand,
+              price: Number(live.price),
+              stockQuantity: live.stockQuantity,
+              productAvailable: live.productAvailable,
+              imageUrl: live.imageUrl,
+            }
+          : item;
+      });
 
   const totalPrice = cartItems.reduce(
     (acc, item) => acc + Number(item.price) * item.quantity,
     0
   );
 
-  useEffect(() => {
-    if (!cart.length) {
-      return;
-    }
-    let ignore = false;
-    const syncCartProducts = async () => {
-      try {
-        const refreshed = await Promise.all(
-          cart.map(async (item) => {
-            try {
-              const res = await API.get(`/products/${item.id}`);
-              return { ...res.data, quantity: item.quantity };
-            } catch {
-              return null;
-            }
-          })
-        );
-        if (!ignore) {
-          setFetchedItems(refreshed.filter(Boolean));
-        }
-      } catch (error) {
-        console.error("Error fetching cart product data:", error);
-      }
-    };
-
-    syncCartProducts();
-
-    return () => {
-      ignore = true;
-    };
-  }, [cart]);
-
-  const handleIncreaseQuantity = (itemId) => {
-    const newCartItems = cartItems.map((item) => {
-      if (item.id === itemId) {
-        if (item.quantity < item.stockQuantity) {
-          return { ...item, quantity: item.quantity + 1 };
-        }
-        alert("Cannot add more than available stock");
-      }
-      return item;
-    });
-    setFetchedItems(newCartItems);
-  };
-
-  const handleDecreaseQuantity = (itemId) => {
-    const newCartItems = cartItems.map((item) =>
-      item.id === itemId
-        ? { ...item, quantity: Math.max(item.quantity - 1, 1) }
-        : item
-    );
-    setFetchedItems(newCartItems);
-  };
-
-  const handleRemoveFromCart = (itemId) => {
-    removeFromCart(itemId);
-    setFetchedItems((prev) => prev.filter((item) => item.id !== itemId));
-  };
-
-  const handleCheckout = async () => {
+  const handleOpenCheckout = () => {
+    setCheckoutError("");
+    clearCartError();
     if (!isAuthenticated) {
-      setShowModal(false);
       navigate("/login", { state: { from: { pathname: "/cart" } } });
       return;
     }
-    if (!isAdmin) {
-      alert("Server-side user checkout (Orders API) will be enabled in Phase 4. Currently catalog updates require an ADMIN account.");
-      setShowModal(false);
+    setIdempotencyKey(generateIdempotencyKey());
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    if (checkingOut) {
       return;
     }
+    setShowModal(false);
+    setIdempotencyKey("");
+    setCheckoutError("");
+  };
+
+  const handleConfirmCheckout = async () => {
     setCheckingOut(true);
+    setCheckoutError("");
+    const key = idempotencyKey || generateIdempotencyKey();
+    if (!idempotencyKey) {
+      setIdempotencyKey(key);
+    }
+
     try {
-      for (const item of cartItems) {
-        const updatedStockQuantity = Math.max(0, item.stockQuantity - item.quantity);
-        const updatedProductData = {
-          name: item.name,
-          description: item.description,
-          brand: item.brand,
-          price: item.price,
-          category: item.category,
-          releaseDate: item.releaseDate,
-          productAvailable: updatedStockQuantity > 0,
-          stockQuantity: updatedStockQuantity,
-        };
-
-        const cartProduct = new FormData();
-        cartProduct.append(
-          "product",
-          new Blob([JSON.stringify(updatedProductData)], { type: "application/json" })
-        );
-
-        await API.put(`/products/${item.id}`, cartProduct);
-      }
-      clearCart();
-      setFetchedItems([]);
+      const response = await API.post(
+        "/orders/checkout",
+        {
+          items: cartItems.map((item) => ({
+            productId: item.id,
+            quantity: item.quantity,
+          })),
+        },
+        {
+          headers: {
+            "Idempotency-Key": key,
+          },
+        }
+      );
+      syncCartAfterCheckout();
+      refreshData();
       setShowModal(false);
+      setIdempotencyKey("");
+      navigate("/orders", { state: { newOrder: response.data } });
     } catch (error) {
-      console.error("Error during checkout", error);
-      alert(error.response?.data?.detail || "Checkout failed");
+      setCheckoutError(formatProblemMessage(error, "Unable to complete checkout."));
     } finally {
       setCheckingOut(false);
     }
   };
+
+  const activeAlert = checkoutError || cartError;
 
   return (
     <div className="container py-4">
@@ -137,12 +159,27 @@ const Cart = () => {
         )}
       </div>
 
+      {activeAlert && (
+        <div className="alert alert-warning d-flex justify-content-between align-items-center mb-4" role="alert">
+          <span>{activeAlert}</span>
+          <button
+            type="button"
+            className="btn-close btn-sm"
+            aria-label="Dismiss alert"
+            onClick={() => {
+              setCheckoutError("");
+              clearCartError();
+            }}
+          ></button>
+        </div>
+      )}
+
       {cartItems.length === 0 ? (
         <div className="surface-card empty-state mx-auto" style={{ maxWidth: "520px" }}>
           <i className="bi bi-cart-x" aria-hidden="true"></i>
           <h2 className="h5 mb-2">Your cart is empty</h2>
           <p className="text-body-secondary mb-3">
-            Looks like you haven't added anything yet.
+            Looks like you haven&apos;t added anything yet.
           </p>
           <Link to="/" className="btn btn-primary px-4">
             Browse Products
@@ -179,6 +216,11 @@ const Cart = () => {
                     </Link>
                     <div className="small text-body-secondary">
                       {formatPrice(item.price)} each
+                      {item.stockQuantity <= 5 && item.stockQuantity > 0 && (
+                        <span className="ms-2 text-warning-emphasis">
+                          · Only {item.stockQuantity} left
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -186,7 +228,7 @@ const Cart = () => {
                     <button
                       type="button"
                       aria-label={`Decrease quantity for ${item.name}`}
-                      onClick={() => handleDecreaseQuantity(item.id)}
+                      onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
                       disabled={item.quantity <= 1}
                     >
                       <i className="bi bi-dash" aria-hidden="true"></i>
@@ -195,24 +237,22 @@ const Cart = () => {
                     <button
                       type="button"
                       aria-label={`Increase quantity for ${item.name}`}
-                      onClick={() => handleIncreaseQuantity(item.id)}
+                      onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
+                      disabled={item.quantity >= item.stockQuantity}
                     >
                       <i className="bi bi-plus" aria-hidden="true"></i>
                     </button>
                   </div>
 
-                  <div
-                    className="fw-bold text-end"
-                    style={{ minWidth: "90px" }}
-                  >
-                    {formatPrice(item.price * item.quantity)}
+                  <div className="fw-bold text-end" style={{ minWidth: "90px" }}>
+                    {formatPrice(Number(item.price) * item.quantity)}
                   </div>
 
                   <button
                     type="button"
                     className="btn btn-outline-danger btn-sm"
                     aria-label={`Remove ${item.name} from cart`}
-                    onClick={() => handleRemoveFromCart(item.id)}
+                    onClick={() => removeFromCart(item.id)}
                   >
                     <i className="bi bi-trash3" aria-hidden="true"></i>
                   </button>
@@ -240,10 +280,15 @@ const Cart = () => {
               <button
                 type="button"
                 className="btn btn-primary w-100 py-2 fw-semibold"
-                onClick={() => setShowModal(true)}
+                onClick={handleOpenCheckout}
               >
-                Checkout
+                {isAuthenticated ? "Checkout" : "Sign in to Checkout"}
               </button>
+              {!isAuthenticated && (
+                <p className="small text-body-secondary text-center mt-2 mb-0">
+                  Your bag will sync automatically when you sign in.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -251,11 +296,12 @@ const Cart = () => {
 
       <CheckoutPopup
         show={showModal}
-        handleClose={() => setShowModal(false)}
+        handleClose={handleCloseModal}
         cartItems={cartItems}
         totalPrice={totalPrice}
-        handleCheckout={handleCheckout}
+        handleCheckout={handleConfirmCheckout}
         checkingOut={checkingOut}
+        errorMessage={checkoutError}
       />
     </div>
   );
